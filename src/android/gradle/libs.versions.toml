@@ -16,7 +16,7 @@ composeBom = "2026.11.01"
 # Third-party
 miuix = "0.9.5-rc05"
 junit = "4.13.2"
-coroutinesTest = "1.9.0"
+coroutinesTest = "1.11.0"
 okhttp = "5.5.1"
 
 [libraries]
