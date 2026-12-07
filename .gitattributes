@@ -42,3 +42,6 @@ src/module/bin/sing-box -text
 *.zip -text
 *.apk -text
 *.jar -text
+
+# AOSP 公开测试签名材料（PKCS#8 DER，禁止换行转换）
+.github/signing/testkey.pk8 -text

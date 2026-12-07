@@ -41,7 +41,7 @@ test('模块、WebUI 和测试按各自范围验证', () => {
 })
 
 test('工作流和公共构建输入变化执行所有产品范围验证', () => {
-  for (const path of ['.github/workflows/ci.yml', '.github/actions/build-module/action.yml', '.github/workflows/publish-kernelsu.yml']) {
+  for (const path of ['.github/workflows/ci.yml', '.github/actions/build-module/action.yml', '.github/workflows/publish-kernelsu.yml', '.github/signing/testkey.pk8']) {
     assert.deepEqual(classifyChanges([path]), {
       module: true, core: true, webui: true, android: true, docs: false,
     })

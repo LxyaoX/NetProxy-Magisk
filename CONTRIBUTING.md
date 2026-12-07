@@ -10,7 +10,7 @@ Android 管理器通过模块 HTTPS API 的 `schema=1` JSON 契约访问模块�
 
 - 按 AGENTS.md 验证章节列出的检查执行，并在 PR 里说明实际跑了哪些。
 - 使用 UTF-8 和仓库规定的换行格式。
-- 不提交订阅地址、节点凭据、签名文件、设备日志或本地开发配置。这类内容一旦进入 Git 历史就很难彻底移除。
+- 不提交订阅地址、节点凭据、私有签名密钥、设备日志或本地开发配置。这类内容一旦进入 Git 历史就很难彻底移除。
 - 修复缺陷时优先补充覆盖回归场景的测试。
 - 提交信息格式见 AGENTS.md 的「Git 提交约束」。
 
@@ -73,7 +73,7 @@ JavaScript 脚本必须配备 `*.test.mjs`，在 `npm run check` 中执行。
 
 ## Android 管理器
 
-CI 的管理器任务与标准模块构建并行启动，按变更范围在同一次 Gradle 调用中执行 Android 单元测试、Lint 和 Release 构建，并启用构建缓存。管理器任务同时构建框架辅助 DEX；模块汇合 APK 与 DEX。管理器 APK 使用 GitHub Secrets 提供的固定密钥签名，发布阶段仅将其追加到标准包，不重复编译或压缩；该 APK 和签名材料不提交到仓库。Android 源码改动会同时触发模块重打包。CI 管理器版本带提交短哈希，不显示安装来源或签名警告；使用同一固定密钥的后续构建可以覆盖升级。构建需要 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS` 和 `ANDROID_KEY_PASSWORD`，纯验证任务不需要签名材料。修改 Android 源码仍需在提交前完成本地构建；涉及 Root、模块命令、快捷设置磁贴、多用户与应用分身、Navigation 动画或 eBPF 时还需真机验证。
+CI 的管理器任务与标准模块构建并行启动，按变更范围在同一次 Gradle 调用中执行 Android 单元测试、Lint 和 Release 构建，并启用构建缓存。管理器任务同时构建框架辅助 DEX；模块汇合 APK 与 DEX。管理器 APK 使用仓库内 `.github/signing` 的 AOSP 公开测试密钥签名，发布阶段仅将其追加到标准包，不重复编译或压缩；APK 本身不提交到仓库。证书 SHA-256 固定在 `platform/Main.java` 的 `MANAGER_CERTIFICATE_SHA256`，CI 签完即比对，不一致直接失败。Android 源码改动会同时触发模块重打包。CI 管理器版本带提交短哈希，不显示安装来源或签名警告；使用同一固定密钥的后续构建可以覆盖升级。构建不需要任何签名 Secrets，纯验证任务不签名。修改 Android 源码仍需在提交前完成本地构建；涉及 Root、模块命令、快捷设置磁贴、多用户与应用分身、Navigation 动画或 eBPF 时还需真机验证。
 
 ## KernelSU 分发
 

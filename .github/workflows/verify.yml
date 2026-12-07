@@ -12,6 +12,7 @@ on:
       - 'tests/**'
       - '.github/actions/**'
       - '.github/scripts/**'
+      - '.github/signing/**'
       - '.github/resources.json'
       - '.github/workflows/ci.yml'
       - '.github/workflows/build-module.yml'

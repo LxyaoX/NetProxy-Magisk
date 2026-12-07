@@ -11,6 +11,7 @@ function isSharedBuildInput(path) {
     path === '.github/resources.json' ||
     path.startsWith('.github/actions/') ||
     path.startsWith('.github/scripts/') ||
+    path.startsWith('.github/signing/') ||
     path === '.github/workflows/ci.yml' ||
     path === '.github/workflows/build-module.yml' ||
     path === '.github/workflows/release.yml' ||

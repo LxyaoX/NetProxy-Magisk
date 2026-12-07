@@ -42,14 +42,19 @@ assert_contains "$ANDROID_ACTION" 'set -- :app:assembleRelease'
 assert_contains "$ANDROID_ACTION" 'set -- "$@" testDebugUnitTest :scripta:editor:testAndroidHostTest :scripta:editor:desktopTest lintDebug'
 assert_contains "$ANDROID_ACTION" './gradlew "$@" --build-cache --parallel --no-daemon'
 assert_contains "$ANDROID_ACTION" '-PnetproxyManagerCi=true'
-assert_contains "$ANDROID_ACTION" 'printf '\''%s'\'' "$SIGNING_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"'
-assert_contains "$ANDROID_ACTION" '--ks-key-alias "$SIGNING_KEY_ALIAS"'
-assert_contains "$ANDROID_ACTION" '--ks-pass env:SIGNING_STORE_PASSWORD'
-assert_contains "$ANDROID_ACTION" '--key-pass env:SIGNING_KEY_PASSWORD'
+assert_contains "$ANDROID_ACTION" '--key .github/signing/testkey.pk8'
+assert_contains "$ANDROID_ACTION" '--cert .github/signing/testkey.x509.pem'
 assert_contains "$ANDROID_ACTION" 'versionName='\''${MANAGER_VERSION}-ci.${BUILD_ID}'\'''
 assert_contains "$ANDROID_ACTION" '--v4-signing-enabled false'
 assert_contains "$ANDROID_ACTION" 'apksigner" verify --verbose'
 assert_contains "$ANDROID_ACTION" 'install -m 0644 "$SIGNED_APK" src/module/NetProxy.apk'
+for asset in testkey.pk8 testkey.x509.pem; do
+  [ -f "$ROOT/.github/signing/$asset" ] || {
+    printf '缺少签名材料: .github/signing/%s\n' "$asset" >&2
+    exit 1
+  }
+done
+assert_contains "$ROOT/.gitattributes" '.github/signing/testkey.pk8 -text'
 assert_contains "$ROOT/src/android/app/build.gradle.kts" 'versionName = if (ciManagerBuild)'
 assert_contains "$ROOT/.gitignore" 'src/module/NetProxy.apk'
 assert_contains "$VERIFY_SCRIPT" './cmd/netproxyctl'
@@ -60,12 +65,12 @@ assert_contains "$PR_VERIFY_WORKFLOW" 'sh tests/verify.sh webui'
 assert_contains "$PR_VERIFY_WORKFLOW" "build-manager: 'false'"
 assert_contains "$PR_VERIFY_WORKFLOW" "assemble-debug: 'true'"
 assert_contains "$PR_VERIFY_WORKFLOW" 'cache-dependency-path: src/native/netproxy/go.sum'
-assert_not_contains "$PR_VERIFY_WORKFLOW" 'ANDROID_KEYSTORE_BASE64'
+assert_not_contains "$PR_VERIFY_WORKFLOW" 'ANDROID_KEYSTORE|signing/testkey'
 assert_not_contains "$PR_VERIFY_WORKFLOW" 'TG_BOT_TOKEN'
 assert_contains "$VERIFY_SCRIPT" '-ldflags="-s -w -buildid='
 assert_contains "$VERIFY_SCRIPT" 'internal/telemetry.ProjectToken=${POSTHOG_PROJECT_TOKEN:-}'
 assert_contains "$VERIFY_SCRIPT" 'internal/telemetry.IngestionHost=${POSTHOG_HOST:-}'
-assert_contains "$BUILD_ACTION" "NETPROXY_TELEMETRY_REQUIRED: '1'"
+assert_contains "$BUILD_ACTION" 'NETPROXY_TELEMETRY_REQUIRED: ${{ inputs.posthog-project-token'
 assert_contains "$BUILD_ACTION" 'POSTHOG_PROJECT_TOKEN: ${{ inputs.posthog-project-token }}'
 assert_contains "$BUILD_ACTION" 'POSTHOG_HOST: ${{ inputs.posthog-host }}'
 assert_contains "$SHARED_WORKFLOW" 'posthog-project-token: ${{ vars.POSTHOG_PROJECT_TOKEN }}'
@@ -133,6 +138,7 @@ assert_contains "$CI_WORKFLOW" "verify-android: \${{ needs.changes.outputs.andro
 assert_contains "$CI_WORKFLOW" 'MODULE_NAME: ${{ needs.build.outputs.module_name }}'
 assert_contains "$SHARED_WORKFLOW" 'compression-level: 0'
 assert_contains "$SHARED_WORKFLOW" '            src/module/config/singbox'
+assert_contains "$SHARED_WORKFLOW" '            .github/signing'
 assert_contains "$CI_WORKFLOW" '--target "$GITHUB_SHA"'
 assert_contains "$CI_WORKFLOW" 'COMMIT_MESSAGE=$(git log -1 --format=%s "$GITHUB_SHA")'
 assert_contains "$CI_WORKFLOW" 'parse-mode: ""'
@@ -151,10 +157,7 @@ assert_not_contains "$CI_WORKFLOW" 'full_name|lite_name'
 for workflow in "$CI_WORKFLOW" "$RELEASE_WORKFLOW"; do
   assert_contains "$workflow" 'uses: ./.github/workflows/build-module.yml'
   assert_contains "$workflow" 'name: module-package'
-  for secret in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
-    assert_contains "$workflow" "$secret: \${{ secrets.$secret }}"
-    assert_contains "$SHARED_WORKFLOW" "\${{ secrets.$secret }}"
-  done
+  assert_not_contains "$workflow" 'ANDROID_KEYSTORE|signing-keystore|ANDROID_KEY_ALIAS|ANDROID_KEY_PASSWORD'
 done
 assert_contains "$SHARED_WORKFLOW" "build-manager: 'true'"
 assert_contains "$SHARED_WORKFLOW" 'verify: ${{ inputs.verify-android }}'
