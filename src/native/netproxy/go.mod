@@ -8,7 +8,7 @@ require (
 	github.com/mdlayher/wifi v0.9.0
 	github.com/sagernet/bbolt v0.0.0-20261124060517-2ab7bd6d2bff
 	github.com/sagernet/netlink v0.0.0-20261125120807-b006b90aa077
-	github.com/sagernet/sing v0.9.7-0.20261127131308-bbcd8ecc42a3
+	github.com/sagernet/sing v0.9.7-0.20261206004715-de294b3b5cc2
 	github.com/sagernet/sing-box v1.15.0-alpha.15-reF1nd
 	github.com/sagernet/sing-tun v0.9.7-0.20261126024559-1a13df1ac21f
 	golang.org/x/sys v0.50.0

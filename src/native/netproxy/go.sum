@@ -79,6 +79,8 @@ github.com/sagernet/quic-go v0.66.0-sing-box-mod.1 h1:Wo0ZwRzKEzlRLMDoe+xZ/IS0Po
 github.com/sagernet/quic-go v0.66.0-sing-box-mod.1/go.mod h1:Zo98Ai4X4V5LfA+9lieDJyoYRQlhMQBvVSWQgD2uNe4=
 github.com/sagernet/sing v0.9.7-0.20261127131308-bbcd8ecc42a3 h1:7onjfiUADpnrRRhnH9iSrZngP3VpLDNZD/Trs7PHV58=
 github.com/sagernet/sing v0.9.7-0.20261127131308-bbcd8ecc42a3/go.mod h1:K3Owt3xPhHugvlnlPPxZJ/exXdaJfEPOTNorGk4AXjo=
+github.com/sagernet/sing v0.9.7-0.20261206004715-de294b3b5cc2 h1:MEfnsqWfm3pZZGORA7GyZzdyspl/peuazvrEX7j94nY=
+github.com/sagernet/sing v0.9.7-0.20261206004715-de294b3b5cc2/go.mod h1:K3Owt3xPhHugvlnlPPxZJ/exXdaJfEPOTNorGk4AXjo=
 github.com/sagernet/sing-anytls v0.0.0-20261124060518-f3865241cc12 h1:wtDB6/fB45XwYip/dNRXt25ZBDa8wp7M/47Y9ZKCneA=
 github.com/sagernet/sing-anytls v0.0.0-20261124060518-f3865241cc12/go.mod h1:VRKLnj0ObEsN228h+zuzf91p+6sjtYE8SBaLPVsBy5o=
 github.com/sagernet/sing-mux v0.3.10-0.20261125130604-1dd833b8fc3a h1:Rc+FzcaOCtwGISmcoXpKN06QimLn9QhjaH83cQL5vmk=
