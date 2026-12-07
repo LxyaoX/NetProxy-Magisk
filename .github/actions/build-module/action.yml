@@ -77,7 +77,12 @@ runs:
       shell: bash
       env:
         MODULE_NAME: ${{ steps.meta.outputs.module_name }}
+        VERSION: ${{ steps.meta.outputs.version }}
         COMMIT_COUNT: ${{ steps.meta.outputs.commit_count }}
       run: |
-        sed -i "s/^versionCode=.*/versionCode=$COMMIT_COUNT/" src/module/module.prop
+        # 展示版本追加构建号，同一基线下的 nightly 才能互相区分
+        sed -i \
+          -e "s/^version=.*/version=$VERSION-$COMMIT_COUNT/" \
+          -e "s/^versionCode=.*/versionCode=$COMMIT_COUNT/" \
+          src/module/module.prop
         sh .github/scripts/package-module.sh src/module "$GITHUB_WORKSPACE" "$MODULE_NAME"

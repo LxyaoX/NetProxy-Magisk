@@ -12,9 +12,10 @@ const digest = `sha256:${createHash('sha256').update(bytes).digest('hex')}`
 const source = { name: identity.sourceName, size: bytes.length, digest }
 const published = { tag_name: identity.tag, draft: false, prerelease: false, published_at: '2026-10-11T00:00:00Z', assets: [source] }
 const target = { ...published, immutable: true, assets: [{ ...source, name: identity.distributionName }] }
-const prop = `id=netproxy\nversion=${identity.tag}\nversionCode=${identity.count}\n`
+const prop = `id=netproxy\nversion=${identity.version}\nversionCode=${identity.count}\n`
 
 test('正式 tag 与正 int32 构建号决定两个仓库的命名', () => {
+  assert.equal(identity.version, 'v8.6.0-1200')
   assert.equal(identity.sourceName, 'NetProxy_v8.6.0_1200.zip')
   assert.equal(identity.distributionName, 'netproxy-1200-v8.6.0.zip')
   for (const tag of ['nightly', 'v8.6.0-beta.1', '--help', '', undefined]) {
@@ -52,7 +53,8 @@ test('ZIP 的 ID、版本、构建号不得缺失、重复或与 tag 不同', ()
   verifyPackage(prop, identity)
   verifyPackage(prop.replaceAll('\n', '\r\n'), identity)
   for (const content of [prop.replace('netproxy', 'other'), prop.replace('v8.6.0', 'v8.5.1'),
-    prop.replace('1200', '1199'), prop + 'versionCode=1200\n', prop.replace('id=netproxy\n', ''),
+    prop.replace('1200', '1199'), prop.replace(identity.version, identity.tag),
+    prop + 'versionCode=1200\n', prop.replace('id=netproxy\n', ''),
   ]) assert.throws(() => verifyPackage(content, identity))
 })
 

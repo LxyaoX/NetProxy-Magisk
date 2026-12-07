@@ -13,7 +13,7 @@ export function releaseIdentity(tag, count) {
     throw new Error('构建号必须是有效的正 int32')
   }
   return {
-    tag, count: String(count),
+    tag, count: String(count), version: `${tag}-${count}`,
     sourceName: `NetProxy_${tag}_${count}.zip`,
     distributionName: `netproxy-${count}-${tag}.zip`,
   }
@@ -52,7 +52,7 @@ export function verifyExisting(release, identity, source) {
 }
 
 export function verifyPackage(content, identity) {
-  for (const [key, value] of Object.entries({ id: 'netproxy', version: identity.tag, versionCode: identity.count })) {
+  for (const [key, value] of Object.entries({ id: 'netproxy', version: identity.version, versionCode: identity.count })) {
     const fields = content.split(/\r?\n/).filter((line) => line.startsWith(`${key}=`))
     if (fields.length !== 1 || fields[0] !== `${key}=${value}`) {
       throw new Error(`模块包 ${key} 与发布身份不一致`)

@@ -225,7 +225,8 @@ Android Root、开机启动、模块命令、快捷设置磁贴、eBPF、热点�
 
 ## 版本与发布
 
-- `src/module/module.prop` 中只有 `version=` 由人手动维护；`versionCode` 由 CI 按提交数写入，手改会在下次构建被覆盖。
+- `src/module/module.prop` 的 `version=` 只写基线（如 `v8.7.4`），打包时由 CI 追加 `-<构建号>`；`versionCode` 同样由 CI 按提交数写入，手改会在下次构建被覆盖。
+- 模块自更新清单 `updateJson` 指向本仓库 `nightly` Pre-release 里的 `update.json`，设备因此能收到开发包更新；正式 Release 仍上传按 tag 生成的 `update.json`，供已装正式版的旧模块升级。
 - CI 打包的是 `src/module/` 的内容而非目录本身，模块 zip 根目录直接是 `module.prop`。新增顶层文件时确认它应当出现在模块根目录。
 
 ---
@@ -254,7 +255,7 @@ WebUI ───────────┼─> netproxyctl ─> Go 业务层 ─
 
 | 数据 | 唯一事实源 | 说明 |
 |---|---|---|
-| 模块版本 | `src/module/module.prop` | `versionCode` 由打包工作流写入 |
+| 模块版本 | `src/module/module.prop` | 基线由人维护，`versionCode` 与 `-<构建号>` 后缀由打包工作流写入 |
 | 模块设置 | `src/module/config/module.json` | `auto_start` 与 `wifi` |
 | 默认出站模式 | `config/singbox/config.json` 的 `experimental.clash_api.default_mode` | 可选模式来自 route/DNS 规则与默认模式；API 报告运行时实际模式 |
 | 设备统计队列 | `config/telemetry/state.json` | 每日去重和离线队列；设备身份由 Worker 从系统派生，不作为用户配置展示 |
@@ -424,7 +425,7 @@ Go 生命周期控制器只将 `runtime/config.json` 传给核心。该只读文
 - `publish-kernelsu.yml` 重试只下载既有主仓库正式 Release，不重新构建。已发布的分发版本只能验证不可变状态和摘要，不能覆盖、删除或移动 tag；分发失败不能冒充主仓库发布失败。`DIST_REPO_TOKEN` 仅有分发仓库 Contents 读写和 Administration 只读权限，资源更新使用仅限主仓库的 `RESOURCE_UPDATE_TOKEN`，两者不能互用。
 - Android 受影响时，CI 在管理器构建任务中使用同一次 Gradle 调用执行单元测试、Lint 与 Release 构建；仅需模块打包时仍构建当前管理器，不额外执行 Android 验证。资源维护复用纯验证模式，不构建 APK，也不需要签名密钥。固定签名直接使用仓库内 `.github/signing/testkey.pk8` 与 `testkey.x509.pem`，不依赖 Secrets；材料缺失时构建失败，不生成替代密钥。CI 版本名保留提交短哈希，仅用于区分构建。
 - 本地、开发 CI 与正式发布使用同一套 MIUIX OS4 Glass 管理器源码。正式依赖可用前，Gradle 统一锁定上游源码提交；平台不支持实时折射时在同一个 APK 内回退，不维护双版本。
-- Release 只能从与 `src/module/module.prop` 的 `version=` 和 `docs/changelog.md` 对应章节完全一致的 `v<版本号>` tag 启动；预检失败时不得开始签名构建或创建 Release。
+- Release 只能从与 `src/module/module.prop` 的 `version=` 基线和 `docs/changelog.md` 对应章节一致的 `v<版本号>` tag 启动；包内版本是基线加 `-<构建号>`，预检按此比对；预检失败时不得开始签名构建或创建 Release。
 - `update-resources.yml` 统一维护内核、规则、Web 资源、Go/npm/Gradle/Android 依赖；规则与 Web 资源属于内容更新，sing-box 属于核心更新，工具链大版本进入报告。GitHub Actions 更新只报告、不由定时任务静默改写。
 - Composite Action 的仓库 Variables 由调用工作流通过 inputs 显式传入；在 Action 清单中直接读取 `vars` 会导致 Runner 加载失败，尚未开始构建就退出。
 

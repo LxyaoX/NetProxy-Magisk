@@ -98,7 +98,7 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           jq -n \
-            --arg version "Module ${TAG}" \
+            --arg version "Module ${TAG}-${COMMIT_COUNT}" \
             --argjson versionCode "${COMMIT_COUNT}" \
             --arg zipUrl "https://github.com/${REPO}/releases/download/${TAG}/${MODULE_NAME}" \
             --arg changelog "https://raw.githubusercontent.com/${REPO}/refs/heads/main/docs/changelog.md" \
