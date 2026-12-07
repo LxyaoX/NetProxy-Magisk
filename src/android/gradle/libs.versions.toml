@@ -1,7 +1,7 @@
 [versions]
 # Android & Kotlin
 agp = "9.5.3"
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 kotlinxSerialization = "1.13.0"
 
 # AndroidX Core & Activity
