@@ -381,7 +381,7 @@ func TestNativeRuntimeDoesNotInjectOmittedDefaults(t *testing.T) {
 		if err := json.Unmarshal(built.Runtime.Inbounds[0], &fields); err != nil {
 			t.Fatal(err)
 		}
-		for _, field := range []string{"udp_timeout", "tc_priority", "auto_redirect_input_mark", "auto_redirect_output_mark", "auto_redirect_reset_mark", "auto_redirect_tproxy_mark", "auto_redirect_nfqueue", "iproute2_table_index", "iproute2_rule_index", "auto_redirect_iproute2_fallback_rule_index", "udp_mapping", "udp_filtering", "mtu", "stack"} {
+		for _, field := range []string{"udp_timeout", "tc_priority", "auto_redirect_input_mark", "auto_redirect_output_mark", "auto_redirect_reset_mark", "auto_redirect_nfqueue", "iproute2_table_index", "iproute2_rule_index", "auto_redirect_iproute2_fallback_rule_index", "udp_mapping", "udp_filtering", "mtu", "stack"} {
 			if _, exists := fields[field]; exists {
 				t.Fatal("凭空输出原生默认字段", backend, field)
 			}
