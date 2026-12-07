@@ -16,7 +16,7 @@ require (
 	gopkg.in/yaml.v3 v3.0.1
 )
 
-replace github.com/sagernet/sing-box => github.com/reF1nd/sing-box v1.15.0-alpha.15-reF1nd
+replace github.com/sagernet/sing-box => github.com/reF1nd/sing-box v1.15.0-alpha.9-reF1nd
 
 require (
 	github.com/florianl/go-nfqueue/v2 v2.1.0 // indirect
