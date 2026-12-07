@@ -30,7 +30,7 @@ jobs:
       - name: 配置发布脚本 Node
         uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
 
       - name: 检查 tag、模块版本与更新日志
         env:
@@ -75,7 +75,7 @@ jobs:
       - name: 配置发布脚本 Node
         uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
 
       - name: 下载本次运行的完整模块包
         uses: actions/download-artifact@v8

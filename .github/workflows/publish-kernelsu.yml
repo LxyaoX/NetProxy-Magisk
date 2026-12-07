@@ -47,7 +47,7 @@ jobs:
       - name: 配置发布脚本 Node
         uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
 
       - name: 下载正式模块并确认来源与重试状态
         id: source
