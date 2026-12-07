@@ -52,7 +52,8 @@ runs:
       shell: bash
       env:
         NETPROXY_CI_BUILD_DIR: ${{ runner.temp }}/netproxy-build
-        NETPROXY_TELEMETRY_REQUIRED: '1'
+        # 遥测凭证只在官方仓库的变量里，Fork 缺失时按可选处理，避免编译期校验直接失败
+        NETPROXY_TELEMETRY_REQUIRED: ${{ inputs.posthog-project-token != '' && inputs.posthog-host != '' && '1' || '0' }}
         POSTHOG_PROJECT_TOKEN: ${{ inputs.posthog-project-token }}
         POSTHOG_HOST: ${{ inputs.posthog-host }}
       run: |
