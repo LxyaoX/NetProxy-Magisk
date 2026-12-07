@@ -111,13 +111,16 @@ jobs:
             echo
             echo "## 提交记录"
             echo
+            # 说明正文上限 125000 字符；没有 v* tag 时 git log 会倒出整段历史，必须限量。
             if [ -n "$base_tag" ]; then
-              git log --first-parent --pretty=format:"- %s ([%h](${{ github.server_url }}/${{ github.repository }}/commit/%H))" "$base_tag..$GITHUB_SHA"
+              git log -n 40 --first-parent --pretty=format:"- %s ([%h](${{ github.server_url }}/${{ github.repository }}/commit/%H))" "$base_tag..$GITHUB_SHA"
               echo
               echo
               echo "完整对比: ${{ github.server_url }}/${{ github.repository }}/compare/${base_tag}...nightly"
             else
-              git log --first-parent --pretty=format:"- %s ([%h](${{ github.server_url }}/${{ github.repository }}/commit/%H))" "$GITHUB_SHA"
+              echo "尚无 \`v*\` tag，仅列出最近 40 条提交。"
+              echo
+              git log -n 40 --first-parent --pretty=format:"- %s ([%h](${{ github.server_url }}/${{ github.repository }}/commit/%H))" "$GITHUB_SHA"
               echo
             fi
           } > "$notes_file"
