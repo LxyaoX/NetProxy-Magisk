@@ -13,6 +13,18 @@ su -c '/data/adb/modules/netproxy/netproxyctl logs show core 100'
 
 查看错误来自原生配置、Provider 引用、入站能力还是核心启动。默认配置没有代理节点也可以启动，但在「代理」页选择节点前，需要代理的流量会被阻断。eBPF 可补充执行 `su -c '/data/adb/modules/netproxy/netproxyctl ebpf status configured'`；TUN 没有独立 status 命令，配置 check 通过不代表实际设备能力足够。失败不会自动换后端。
 
+## 启动时提示规则集获取失败
+
+日志出现 `start router: initialize rule-set[...]: Get "…": operation not permitted`，随后提示进程在就绪前退出，说明内核在启动阶段尝试重下远程规则集，而出站被当前数据平面或系统网络策略拦下。
+
+规则集随模块版本发布，启动时以 `config/singbox/rules/remote/` 的文件为准，启动前会清空内核的规则集缓存记录，正常情况下不会再联网。出现该错误时先确认文件还在：
+
+```sh
+su -c 'ls /data/adb/modules/netproxy/config/singbox/rules/remote'
+```
+
+目录为空或文件缺失时重新安装当前模块包，覆盖安装会替换内置规则；随后停止服务并重新启动即可。
+
 ## 订阅更新失败会清空节点吗
 
 不会。下载、转换或校验失败会保留上一版有效 Provider。若提示“已持久化但运行时未同步”，表示节点已经保存，但运行核心尚未确认新内容；可以重试更新或重启核心。

@@ -191,6 +191,10 @@ func startPreparedService(ctx context.Context, options Options, prepared Prepare
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	// 升级后内置规则已更换，残留的规则集缓存记录会让内核在启动阶段重下规则集。
+	if err := resetRuleSetCacheFromConfig(prepared.Config, options.SingBoxDir); err != nil {
+		logService(options, "WARN", "service.cache", "failed", "规则集缓存未能清空: %v", err)
+	}
 	command, logFile, err := newSingBoxCommand(options, prepared)
 	if err != nil {
 		return failServiceStart(options, 0, 0, "service.launch_failed", "无法打开内核日志", err)
