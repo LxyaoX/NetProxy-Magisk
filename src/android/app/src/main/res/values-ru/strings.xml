@@ -235,6 +235,7 @@
     <string name="clear_logs_success">Журналы очищены</string>
     <string name="clear_logs_failed">Не удалось очистить журналы</string>
     <string name="no_logs">Нет записей в журнале</string>
+    <string name="logs_load_more">Загрузить ещё</string>
     <string name="apps">Приложения</string>
     <string name="proxy_apps">Прокси для приложений</string>
     <string name="app_proxy_mode">Режим прокси</string>

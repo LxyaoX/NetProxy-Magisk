@@ -235,6 +235,7 @@
     <string name="clear_logs_success">Registros limpos</string>
     <string name="clear_logs_failed">Falha ao limpar os registros</string>
     <string name="no_logs">Nenhuma entrada de registro</string>
+    <string name="logs_load_more">Carregar mais</string>
     <string name="apps">Apps</string>
     <string name="proxy_apps">Proxy de apps</string>
     <string name="app_proxy_mode">Modo de proxy</string>

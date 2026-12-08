@@ -132,6 +132,7 @@ internal fun CatalogDashboardScreen(
                         isRunning = state.showRunningCard,
                         serviceControlEnabled = state.canToggleService,
                         modifier = Modifier.padding(top = 12.dp),
+                        uptimeReadyAt = state.readyAt.takeIf { state.isReady && it > 0 },
                         onToggleService = viewModel::toggleService,
                     )
                 }
@@ -257,7 +258,7 @@ private fun DashboardWarning(message: String, onClick: (() -> Unit)? = null) {
 }
 
 @Composable
-private fun formatUptime(seconds: Long): String {
+internal fun formatUptime(seconds: Long): String {
     val locale = LocalConfiguration.current.locales[0]
     val formatter = remember(locale) { MeasureFormat.getInstance(locale, MeasureFormat.FormatWidth.WIDE) }
     val hours = seconds / 3600

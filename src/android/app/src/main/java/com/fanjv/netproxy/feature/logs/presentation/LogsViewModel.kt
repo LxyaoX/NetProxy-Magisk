@@ -36,16 +36,26 @@ internal class LogsViewModel(
         return revision
     }
 
-    fun refresh(type: LogType) {
+    fun refresh(type: LogType) = load(type, INITIAL_LINES)
+
+    /** 追加一页：只扩大请求行数并保留已加载内容，最多到 MAX_LINES。 */
+    fun loadMore(type: LogType) {
+        val content = _state.value[type]
+        if (content.loading || content.lines >= MAX_LINES) return
+        load(type, (content.lines + PAGE_LINES).coerceAtMost(MAX_LINES))
+    }
+
+    private fun load(type: LogType, lines: Int) {
         val revision = invalidate(type)
+        // 加载更多时保留旧条目，避免列表在请求期间清空跳动。
         _state.update { it.with(type, it[type].copy(loading = true, error = "")) }
         reads[type] = viewModelScope.launch {
             runCatching {
-                repository.read(type)
+                repository.read(type, lines)
             }.onSuccess { logs ->
                 currentCoroutineContext().ensureActive()
                 if (revisions[type] != revision) return@onSuccess
-                _state.update { it.with(type, LogContent(entries = logs, loading = false)) }
+                _state.update { it.with(type, LogContent(entries = logs, loading = false, lines = lines)) }
             }.onFailure { error ->
                 if (error is CancellationException) throw error
                 if (revisions[type] != revision) return@onFailure
@@ -77,4 +87,9 @@ internal class LogsViewModel(
         return repository.createReport()
     }
 
+    internal companion object {
+        const val INITIAL_LINES = 200
+        const val PAGE_LINES = 200
+        const val MAX_LINES = 800
+    }
 }

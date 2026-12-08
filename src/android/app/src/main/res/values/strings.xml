@@ -235,6 +235,7 @@
     <string name="clear_logs_success">Logs cleared</string>
     <string name="clear_logs_failed">Failed to clear logs</string>
     <string name="no_logs">No log entries</string>
+    <string name="logs_load_more">Load more</string>
     <string name="apps">Apps</string>
     <string name="proxy_apps">App proxy</string>
     <string name="app_proxy_mode">Proxy mode</string>

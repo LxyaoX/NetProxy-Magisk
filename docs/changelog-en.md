@@ -14,6 +14,15 @@ Earlier releases are documented in the [Chinese changelog](/changelog).
 
 - Pre-release changelogs are published as a plain Markdown asset, so root managers no longer render the HTML of the `releases/tag` page.
 
+### Performance
+
+- The management API now starts before waiting for `sys.boot_completed`, so the manager connects immediately after boot instead of showing a disconnected state while the system is still starting.
+- The built-in editor schema is cached per process and warmed on a background thread, removing the 544 KB JSON parse on every editor entry.
+- The events hub now resynchronizes state files every 5 seconds instead of every second, while file events still drive updates immediately.
+- Dashboard uptime is rendered per second inside the card, so the whole page state is no longer copied and every list item recomposed each second.
+- The log screen loads 200 lines first and appends on demand up to 800, instead of parsing the whole tail at once.
+- The About page animated background only runs while the page is resumed and stops when the app goes to the background.
+
 ### Manager
 
 - Module connectivity is probed once when the app comes to the foreground: a failing probe is retried briefly, then backed off for a bounded window of about 29 seconds, and nothing is polled once the module is reachable. A backend restart, config apply or credential redelivery still recovers automatically instead of requiring a manual reconnect.

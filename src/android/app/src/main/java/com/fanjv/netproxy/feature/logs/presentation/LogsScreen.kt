@@ -75,6 +75,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.Icon
@@ -334,6 +335,21 @@ internal fun LogsScreen(
                         }
                     } else {
                         rawLogItems(logs = logs)
+                    }
+                    if (content.lines < LogsViewModel.MAX_LINES && logs.size >= content.lines) {
+                        item {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                TextButton(
+                                    stringResource(R.string.logs_load_more),
+                                    onClick = { viewModel.loadMore(currentType) },
+                                )
+                            }
+                        }
                     }
                     item {
                         Spacer(modifier = Modifier.height(16.dp))

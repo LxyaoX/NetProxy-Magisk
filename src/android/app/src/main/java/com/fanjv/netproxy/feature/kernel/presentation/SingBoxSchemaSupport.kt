@@ -1,5 +1,6 @@
 package com.fanjv.netproxy.feature.kernel.presentation
 
+import android.content.res.AssetManager
 import androidx.annotation.StringRes
 import com.fanjv.netproxy.R
 import kotlinx.serialization.json.Json
@@ -7,11 +8,33 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.coroutines.CancellationException
 
 /** sing-box Schema 与编辑器共用的 JSON 解析器。 */
 internal val singBoxSchemaJson = Json { ignoreUnknownKeys = true }
+
+/**
+ * 内置 Schema 的对象树按进程缓存：544 KB JSON 只在首次进入编辑器时解析一次，
+ * 再次打开复用同一份结果，同时允许在后台线程预热。
+ */
+internal object SingBoxSchemaCache {
+    @Volatile
+    private var root: JsonObject? = null
+
+    fun load(assets: AssetManager): JsonObject {
+        root?.let { return it }
+        return synchronized(this) {
+            root ?: parse(assets).also { root = it }
+        }
+    }
+
+    private fun parse(assets: AssetManager): JsonObject =
+        assets.open("sing-box.schema.json").bufferedReader().use {
+            singBoxSchemaJson.parseToJsonElement(it.readText()).jsonObject
+        }
+}
 
 internal class SingBoxEditorSchema(private val load: () -> JsonObject) {
     val root: Result<JsonObject> by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { runCatching(load) }

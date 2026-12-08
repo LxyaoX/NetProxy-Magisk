@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -38,6 +39,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import kotlinx.coroutines.delay
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,13 +66,14 @@ internal fun SpeedChartCard(
     isRunning: Boolean,
     serviceControlEnabled: Boolean,
     modifier: Modifier = Modifier,
+    uptimeReadyAt: Long? = null,
     onToggleService: () -> Unit = {},
 ) {
     AppContentCard(modifier = modifier.fillMaxWidth()) {
         Column {
             SwitchPreference(
                 title = stringResource(R.string.service_status),
-                summary = statusSummary,
+                summary = if (uptimeReadyAt != null) uptimeSummary(uptimeReadyAt) else statusSummary,
                 checked = isRunning,
                 enabled = serviceControlEnabled,
                 onCheckedChange = { if (serviceControlEnabled) onToggleService() }
@@ -240,4 +243,21 @@ internal fun InfoRow(title: String, content: String, compactContent: String? = n
             color = colorScheme.onSurfaceVariantActions
         )
     }
+}
+
+/**
+ * 运行时长按秒独立渲染：只有这张卡片重组，不再每秒复制整页 UiState 触发所有列表项刷新。
+ */
+@Composable
+private fun uptimeSummary(readyAt: Long): String {
+    val seconds by produceState(
+        initialValue = ((System.currentTimeMillis() / 1_000) - readyAt).coerceAtLeast(0),
+        key1 = readyAt,
+    ) {
+        while (true) {
+            value = ((System.currentTimeMillis() / 1_000) - readyAt).coerceAtLeast(0)
+            delay(1_000)
+        }
+    }
+    return stringResource(R.string.dashboard_service_up, formatUptime(seconds))
 }

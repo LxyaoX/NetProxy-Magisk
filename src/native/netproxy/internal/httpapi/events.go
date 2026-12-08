@@ -315,7 +315,8 @@ func (h *eventHub) runEvents(watcher *fsnotify.Watcher) error {
 	defer feed.close()
 	feed.sync()
 	feed.refresh(h.interests())
-	tick := time.NewTicker(time.Second)
+	// 状态文件变更由 fsnotify 驱动；这里只是漏事件时的兜底校准，不需要每秒读盘。
+	tick := time.NewTicker(5 * time.Second)
 	defer tick.Stop()
 	for {
 		select {

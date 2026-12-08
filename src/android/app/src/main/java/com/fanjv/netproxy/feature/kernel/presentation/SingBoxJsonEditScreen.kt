@@ -74,11 +74,12 @@ import com.fanjv.netproxy.core.ui.component.rememberAppSnackbarHostState
 import com.fanjv.netproxy.core.ui.component.rememberBlurBackdrop
 import com.fanjv.netproxy.core.ui.theme.isInDarkTheme
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.jsonObject
+import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
 import com.fanjv.netproxy.core.ui.component.AppBarButton as IconButton
@@ -120,11 +121,11 @@ internal fun SingBoxJsonEditScreen(
     }
     val schemaSource = remember(context.applicationContext) {
         val assets = context.applicationContext.assets
-        SingBoxEditorSchema {
-            assets.open("sing-box.schema.json").bufferedReader().use {
-                singBoxSchemaJson.parseToJsonElement(it.readText()).jsonObject
-            }
-        }
+        SingBoxEditorSchema { SingBoxSchemaCache.load(assets) }
+    }
+    // 首次进入在后台解析内置 Schema，避免主线程构建整棵对象树；之后直接命中进程缓存。
+    LaunchedEffect(schemaSource) {
+        withContext(Dispatchers.Default) { runCatching { schemaSource.root.getOrThrow() } }
     }
     val schema = remember(schemaSource, documentId) { schemaSource.forDocument(documentId) }
     val schemaText = remember(schemaContext) { SchemaText { id, args -> schemaContext.getString(id, *args) } }

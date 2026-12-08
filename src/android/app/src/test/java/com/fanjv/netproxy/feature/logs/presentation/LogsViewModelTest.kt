@@ -103,6 +103,31 @@ class LogsViewModelTest {
         } finally { scope.cancel() }
     }
 
+    @Test fun loadMoreRequestsTheNextPageAndStopsAtLimit() = runBlocking {
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val requested = mutableListOf<String>()
+        try {
+            val client = ModuleApiClient(transport = TestApiTransport { args ->
+                requested += args.query["lines"].orEmpty()
+                output("line")
+            })
+            val vm = LogsViewModel(LogRepository(client, folder.root), scope)
+            vm.refresh(LogType.KERNEL)
+            scope.coroutineContext.job.children.toList().joinAll()
+            assertEquals(listOf("200"), requested)
+            assertEquals(200, vm.state.value.kernel.lines)
+            repeat(3) {
+                vm.loadMore(LogType.KERNEL)
+                scope.coroutineContext.job.children.toList().joinAll()
+            }
+            assertEquals(listOf("200", "400", "600", "800"), requested)
+            assertEquals(800, vm.state.value.kernel.lines)
+            vm.loadMore(LogType.KERNEL)
+            scope.coroutineContext.job.children.toList().joinAll()
+            assertEquals(4, requested.size)
+        } finally { scope.cancel() }
+    }
+
     @Test fun onlyTheLatestRefreshPublishes() = runBlocking {
         val firstStarted = CompletableDeferred<Unit>()
         val firstFinish = CompletableDeferred<Unit>()

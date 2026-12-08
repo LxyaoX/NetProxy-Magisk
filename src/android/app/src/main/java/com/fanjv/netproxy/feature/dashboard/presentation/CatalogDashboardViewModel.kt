@@ -17,12 +17,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -77,7 +75,6 @@ internal class CatalogDashboardViewModel(
     val state: StateFlow<CatalogDashboardUiState> = _state.asStateFlow()
     private var eventsJob: Job? = null
     private var snapshotJob: Job? = null
-    private var uptimeJob: Job? = null
     private var visible = false
     private var stateRevision = 0L
     private val controlMutex = Mutex()
@@ -93,13 +90,11 @@ internal class CatalogDashboardViewModel(
                 serviceStatusKnown = available && previous.serviceStatusKnown)
         }
         if (available && visible) {
-            startUptimeTicker()
             startEvents()
         } else if (!available) {
             eventsJob?.cancel()
             eventsJob = null
             snapshotJob?.cancel()
-            uptimeJob?.cancel()
             if (previous.operation.isEmpty()) stateRevision++
         }
     }
@@ -115,7 +110,6 @@ internal class CatalogDashboardViewModel(
         if (visible) {
             if (_state.value.connected) {
                 refreshSnapshot()
-                startUptimeTicker()
                 startEvents()
             }
         } else {
@@ -124,8 +118,6 @@ internal class CatalogDashboardViewModel(
             eventsJob = null
             snapshotJob?.cancel()
             if (_state.value.operation.isEmpty()) stateRevision++
-            uptimeJob?.cancel()
-            uptimeJob = null
         }
     }
 
@@ -172,22 +164,6 @@ internal class CatalogDashboardViewModel(
                         } }
                     )
                 }
-            }
-        }
-    }
-
-    private fun startUptimeTicker() {
-        uptimeJob?.cancel()
-        uptimeJob = viewModelScope.launch {
-            while (isActive) {
-                _state.update { current ->
-                    if (current.readyAt <= 0 || current.serviceState != "ready") current
-                    else current.copy(
-                        uptimeSeconds = (System.currentTimeMillis() / 1000 - current.readyAt)
-                            .coerceAtLeast(0)
-                    )
-                }
-                delay(1000)
             }
         }
     }

@@ -34,6 +34,8 @@ su -c '/data/adb/modules/netproxy/netproxyctl api start'
 
 监听端口临时被占用或 API 配置暂时无法读取时，Worker 会在 1–30 秒内退避重试；修复问题后无需重启代理核心。
 
+service 阶段先启动 Worker 再等待 `sys.boot_completed`：管理接口不依赖开机完成，开机后管理器可立即连接；代理服务仍按 `auto_start` 在系统启动完成后拉起。
+
 电脑管理已连接手机时，在电脑终端执行：
 
 ```sh

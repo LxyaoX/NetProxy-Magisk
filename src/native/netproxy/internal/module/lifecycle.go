@@ -426,12 +426,16 @@ func CheckService(ctx context.Context, options Options) error {
 	return checkPreparedConfiguration(ctx, checkOptions, prepared)
 }
 
-// Boot 承载 service 阶段的最小开机流程：等待系统、按配置启动服务并拉起唯一 Worker。
+// Boot 承载 service 阶段的最小开机流程：先拉起唯一 Worker，再等待系统启动完成并按配置启动服务。
+// Worker 只承载管理接口与配置监听，不依赖开机完成；提前启动可让管理器在开机后立即可用。
 func Boot(ctx context.Context, options Options) error {
 	if err := os.MkdirAll(options.LogDir, 0o700); err != nil {
 		return err
 	}
 	logService(options, "INFO", "module.boot", "started", "NetProxy 开机服务启动")
+	if err := EnsureWorker(ctx, options); err != nil {
+		logService(options, "WARN", "worker.start", "failed", "后台 Worker 启动失败，可稍后手动重试: %v", err)
+	}
 	logService(options, "INFO", "module.boot", "waiting", "等待 Android 启动完成")
 	if err := newBootCompletedWaitCommand(ctx).Run(); err != nil {
 		return fmt.Errorf("等待系统启动完成失败: %w", err)
@@ -440,9 +444,6 @@ func Boot(ctx context.Context, options Options) error {
 	var compatibility sync.WaitGroup
 	compatibility.Go(func() { RepairGoogleConnectivity(ctx, options, time.Minute) })
 	defer compatibility.Wait()
-	if err := EnsureWorker(ctx, options); err != nil {
-		logService(options, "WARN", "worker.start", "failed", "后台 Worker 启动失败，可稍后手动重试: %v", err)
-	}
 	config, err := moduleconfig.LoadModule(options.ModuleConfig)
 	if err != nil {
 		return fmt.Errorf("加载模块配置失败: %w", err)

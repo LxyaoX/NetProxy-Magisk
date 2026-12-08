@@ -34,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.BlendMode
@@ -180,7 +181,13 @@ private fun AboutContent(
     val backdrop = rememberLayerBackdrop()
     val darkTheme = isInDarkTheme()
     val effectSupported = remember { isRuntimeShaderSupported() }
-    val backgroundActive = effectSupported && Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM
+    // 动态背景只在页面处于前台时运行，退到后台立即停帧，不在不可见时消耗 GPU 与唤醒。
+    var resumed by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(Unit) {
+        resumed = true
+        onPauseOrDispose { resumed = false }
+    }
+    val backgroundActive = resumed && effectSupported && Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM
     val cardBlendColors = remember(darkTheme) { aboutCardBlendColors(darkTheme) }
     val logoBlendColors = remember(darkTheme) { aboutLogoBlendColors(darkTheme) }
     var logoHeight by remember { mutableStateOf(300.dp) }

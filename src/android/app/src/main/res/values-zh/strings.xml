@@ -247,6 +247,7 @@
     <string name="clear_logs_success">日志已成功清空</string>
     <string name="clear_logs_failed">清空日志失败</string>
     <string name="no_logs">暂无日志内容</string>
+    <string name="logs_load_more">加载更多</string>
 
     <!-- Apps Control -->
     <string name="apps">应用</string>

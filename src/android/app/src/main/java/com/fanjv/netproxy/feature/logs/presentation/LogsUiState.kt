@@ -9,6 +9,8 @@ internal data class LogContent(
     val entries: List<LogItem> = emptyList(),
     val loading: Boolean = true,
     val error: String = "",
+    /** 当前已请求的行数；用于判断是否还能继续加载更多。 */
+    val lines: Int = 200,
 )
 
 @Immutable
