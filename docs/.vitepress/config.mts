@@ -38,7 +38,8 @@ export default defineConfig({
 
   transformPageData(pageData, { siteConfig }) {
     const path = pageData.relativePath.replace(/(^|\/)index\.md$/, '/').replace(/\.md$/, '')
-    const url = new URL(path, `${siteUrl}/`).href
+    // 站点位于子路径，去掉前导斜杠后拼到含 base 的 siteUrl 上
+    const url = new URL(path.replace(/^\//, ''), `${siteUrl}/`).href
     pageData.frontmatter.head = [
       ...(pageData.frontmatter.head ?? []),
       ['link', { rel: 'canonical', href: url }],
