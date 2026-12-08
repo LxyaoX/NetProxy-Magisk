@@ -311,7 +311,8 @@ func TestRootPartitionDoesNotReloadSharedOnlyPolicy(t *testing.T) {
 
 func TestInboundValidateOnlyDoesNotWriteOrReload(t *testing.T) {
 	options, original, runtimeContent, alive := inboundApplyFixture(t, true)
-	source := writeSectionSource(t, `{"ebpf":{"type":"ebpf","tag":"netproxy-in","local":{"enabled":true,"data_plane":"socket_assign"},"shared":{"enabled":false}}}`)
+	// 模板未写 data_plane 时投影为本机 cgroup；分区写入同一取值只落盘，运行内容不变。
+	source := writeSectionSource(t, `{"ebpf":{"type":"ebpf","tag":"netproxy-in","local":{"enabled":true,"data_plane":"cgroup"},"shared":{"enabled":false}}}`)
 	if _, err := ApplyConfig(t.Context(), options, "inbound/ebpf", source, true, ""); err != nil {
 		t.Fatal(err)
 	}

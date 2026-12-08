@@ -38,7 +38,7 @@
 - `root_policy=default/include/exclude` 独立于 app 开关与名单模式，只投影本机 UID 0，不改原生模板；default 不干预，include 覆盖 UID 0 的原生 UID 排除，exclude 排除 UID 0。空 include 原生表示不限 UID，不得为接管 Root 将其收窄为只含 0；空应用白名单仍可仅接管 Root。原生 include_android_user 通过内核生成排除范围，不能当成 UID include；接管 Root 时该用户范围必须包含用户 0，否则报冲突，不扩大用户范围。仅 eBPF shared 时不应用 Root 策略，也不因该字段变化重载。管理器通用选择即时保存，先提交已确认原生草稿；完整 JSON 编辑入口位于右上角菜单，不在应用列表伪造 Root 条目。
 - 唯一核心运行时配置为 `runtime/config.json`，追加当前选择的一个受管入站。切换不转换或清空另一套参数，失败不自动改用另一后端。
 - 分应用策略持久化严格的 `<user-id>:<package>` 引用，Android 每个用户独立展示；Go 通过 Android package service 查询 UID，运行时生成 `include_uid` / `exclude_uid`。
-- eBPF 数据路径由 `ebpf.local.enabled` 与 `ebpf.shared.enabled` 独立启用，选择 eBPF 时至少开启一条；本机 `data_plane` 只允许 `socket_assign/cgroup`，共享网络只允许 `socket_assign/packet_rewrite`。模块两路径缺省均显式投影为 `socket_assign`，不依赖核心的不同默认值；`cgroup` 和 `packet_rewrite` 为手动兼容选择，不接受旧 `tc` 别名或静默回退。禁用路径可保存全部偏好，但运行时只输出 `enabled: false`；`shared.default_interface` 默认关闭，仅按用户配置允许同一上游接口接管。
+- eBPF 数据路径由 `ebpf.local.enabled` 与 `ebpf.shared.enabled` 独立启用，选择 eBPF 时至少开启一条；本机 `data_plane` 只允许 `cgroup/socket_assign`，共享网络只允许 `socket_assign/packet_rewrite`。模块缺省显式投影为本机 `cgroup`、共享网络 `socket_assign`，不依赖核心的不同默认值；另一取值均为手动选择，不接受旧 `tc` 别名或静默回退。禁用路径可保存全部偏好，但运行时只输出 `enabled: false`；`shared.default_interface` 默认关闭，仅按用户配置允许同一上游接口接管。
 - 出厂入站默认只启用 eBPF 本机路径，仅接管本机，不扩大到热点或 USB 转发。保留数据升级不覆盖原生参数；只保留节点与订阅时恢复出厂入站。
 - Service API 与 Clash API 的固定监听和密钥位于 `config/singbox/config.json` 的 `services` 与 `experimental.clash_api`。不要重新引入运行时随机 bootstrap，现有 WebUI 依赖固定入口。
 - 服务状态只允许 `stopped/preparing/starting/ready/stopping/failed`。`ready_at` 只能在 sing-box API 与所选入站均就绪后写入。
@@ -109,7 +109,7 @@ src/module/service.sh
 ## Android 管理器
 
 - 数据流保持 `Compose -> ViewModel -> Repository -> ModuleApiClient -> 模块 HTTPS API`。管理器不申请 Root，不执行 CLI，不直接读取 `/data/adb`、Catalog 文件或 PID。应用标签、图标与多用户由 Go 按需运行模块内 Java DEX 查询系统框架。
-- 普通 HTTP 读取、下载与图标查询随客户端取消；已接受写入有界收尾，不盲目重发。共享 SSE 在前台会话内只增加主题，最后消费者退出后保留 2 秒切页宽限，真正停止后清空会话；断线明确报错，重连重新等待完整快照，不使用轮询回退。首次自动连接只触发固定官方用户 0 的私有 Provider 交付，不通过 HTTP 返回秘密；Provider 校验 Binder UID 0，辅助程序校验当前 APK 签名、UID 与非导出 Provider，不接受请求指定目标。
+- 普通 HTTP 读取、下载与图标查询随客户端取消；已接受写入有界收尾，不盲目重发。共享 SSE 在前台会话内只增加主题，最后消费者退出后保留 2 秒切页宽限，真正停止后清空会话；断线明确报错，重连重新等待完整快照，不使用轮询回退。模块可用性另由前台对无副作用 `/info` 的有界探测维护：单次失败先短暂重试，仍失败才判定不可用，后台恢复后自动回到可用；该探测不替代事件流，也不缓存业务快照。首次自动连接只触发固定官方用户 0 的私有 Provider 交付，不通过 HTTP 返回秘密；Provider 校验 Binder UID 0，辅助程序校验当前 APK 签名、UID 与非导出 Provider，不接受请求指定目标。
 - 订阅页列表与 SSE 的 `subscriptions` 快照包含本地和 URL 订阅分组，普通详情同样可读本地分组；URL 私有设置与订阅修改仍限制为 URL 订阅。框架 DEX 绘制应用原生图标直接读取 Android 资源；`loadIcon()` 的厂商主题扩展会在独立 `app_process` 读取系统 Provider 时被拒绝，造成整批图标消失。未声明图标时返回空 `icon_key`，由管理器显示占位图；不得调用 `getDefaultActivityIcon()`，其厂商扩展同样可能使辅助进程原生崩溃。
 - 应用清单通过一次 DEX 查询全部用户并准备固定 128px 的版本化 PNG，图标以 `icon_key` 经鉴权 HTTPS 单独读取；滚动与显示密度变化不得重新启动 DEX 或传输 Base64。独立 `app_process` 的 `systemMain` 不执行应用绑定阶段的字体初始化，必须在创建绘图线程池前加载缺失的系统字体映射，并将其中的 `sans-serif` 交给框架 `setDefault` 解析和注册。延迟字体的 `native_instance` 可合法为 0，不得读取该字段判断初始化成功，也不能只依赖公开 `Typeface.DEFAULT`；否则可能误判加载失败或使符号图标触发原生断言并终止整份查询。凭据交付不加载字体。缓存位于 `data/cache/android-icons` 的平目录，不进入诊断包；Worker 应用清单查询串行，全部用户成功完成后再统一清理，不能按一个用户的名单删除其他用户的图标。凭据交付使用自身互斥与冷却，不等待应用清单槽位。刷新清单不得清空正在显示的图标，仅在新资源就绪后替换。
 - 管理器网络取消只取消本次 OkHttp Call，响应关闭后不得操作其他请求借用的池连接；普通连接池空闲期限短于服务端，只有普通 GET 的响应前通信故障可恢复一次，且共享原调用总时限，正文、超时、取消及 TLS 身份、握手或协议失败不重试，写操作不自动重发。仅证书或对端身份验证异常及其包装清除对应凭据，普通 SSL 读写故障不得误判身份失败。SSE 使用独立调度器、独立 Call 与有界事件缓冲，不占普通请求配额。类型化响应直接解码 Envelope，事件帧只缓存自身的解码结果；筛选事件按帧引用去重，不能为每个 traffic 帧重解完整 groups 或深比较 JSON 树。
@@ -346,7 +346,7 @@ eBPF 只负责透明代理入站。停止服务由 sing-box 关闭并清理当�
 
 app 关闭时保留原生 UID 筛选；开启时合并去重同向 UID/range，保留反向 UID/range 并由内核按排除优先处理，非空原生 package/user 筛选仍拒绝混用。白名单解析后与原生 include UID/range 均为空时，仅在运行时设置 `exclude_uid_range=["0:4294967294"]` 排除全部有效 UID；不能生成空 include 后静默变为全量接管，也不能注入占位 UID。仅启用 eBPF 共享网络时不查询应用 UID，不把本机应用名单当成热点客户端过滤器；eBPF DNS 保持原生 hijack/respect_policy/off 语义，不因应用名单覆盖 DNS 模式。
 
-eBPF 本机与热点下游接管分别由 `local.enabled`、`shared.enabled` 控制。模板的两条路径都选 `socket_assign`；本机启用并使用 `respect_policy` DNS，共享路径关闭并保存 `hijack` DNS 与 `wlan2` 接口偏好。启用共享网络时必须配置至少一个下游接口。
+eBPF 本机与热点下游接管分别由 `local.enabled`、`shared.enabled` 控制。模板本机选 `cgroup`、共享路径选 `socket_assign`；本机启用并使用 `respect_policy` DNS，共享路径关闭并保存 `hijack` DNS 与 `wlan2` 接口偏好。启用共享网络时必须配置至少一个下游接口。
 
 eBPF 只建立 local/shared 两条路径映射，不引入 hybrid 语义。目标 sing-box check 不等于设备能力证明，eBPF 挂载、TC、IPv6 与清理仍需真机确认。eBPF 能力探测继续使用 `ebpf status`。
 

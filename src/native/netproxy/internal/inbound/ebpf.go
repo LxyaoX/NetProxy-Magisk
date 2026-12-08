@@ -21,7 +21,7 @@ func validateEBPF(native option.EBPFInboundOptions) error {
 		return validationError("ebpf.fakeip_icmp_invalid", "ebpf.fakeip_icmp", "FakeIP ICMP 模式只能是 off 或 reply")
 	}
 	{
-		plane := dataPlane(native.Local.DataPlane)
+		plane := dataPlane(native.Local.DataPlane, defaultLocalDataPlane)
 		if plane != "cgroup" && plane != "socket_assign" {
 			return validationError("ebpf.local_data_plane_invalid", "ebpf.local.data_plane", "本机数据平面只能是 socket_assign 或 cgroup")
 		}
@@ -39,7 +39,7 @@ func validateEBPF(native option.EBPFInboundOptions) error {
 		}
 	}
 	{
-		plane := dataPlane(native.Shared.DataPlane)
+		plane := dataPlane(native.Shared.DataPlane, defaultSharedDataPlane)
 		if plane != "packet_rewrite" && plane != "socket_assign" {
 			return validationError("ebpf.shared_data_plane_invalid", "ebpf.shared.data_plane", "共享网络数据平面只能是 packet_rewrite 或 socket_assign")
 		}
@@ -93,9 +93,15 @@ func validateEBPFDNS(mode, field string) error {
 	return nil
 }
 
-func dataPlane(value string) string {
+// 本机缺省 cgroup，共享网络缺省 socket_assign；留空必须显式投影，不能依赖核心默认值。
+const (
+	defaultLocalDataPlane  = "cgroup"
+	defaultSharedDataPlane = "socket_assign"
+)
+
+func dataPlane(value, fallback string) string {
 	if value == "" {
-		return "socket_assign"
+		return fallback
 	}
 	return value
 }
@@ -106,7 +112,7 @@ func normalizeEBPF(native option.EBPFInboundOptions) (option.EBPFInboundOptions,
 	local, shared := native.EffectiveEnablement()
 	if local {
 		native.Local.Enabled = new(true)
-		native.Local.DataPlane = dataPlane(native.Local.DataPlane)
+		native.Local.DataPlane = dataPlane(native.Local.DataPlane, defaultLocalDataPlane)
 		var err error
 		native.Local.IncludeUID, native.Local.IncludeUIDRange, err = normalizeUIDFilters(native.Local.IncludeUID, native.Local.IncludeUIDRange)
 		if err != nil {
@@ -121,7 +127,7 @@ func normalizeEBPF(native option.EBPFInboundOptions) (option.EBPFInboundOptions,
 	}
 	if shared {
 		native.Shared.Enabled = new(true)
-		native.Shared.DataPlane = dataPlane(native.Shared.DataPlane)
+		native.Shared.DataPlane = dataPlane(native.Shared.DataPlane, defaultSharedDataPlane)
 	} else {
 		native.Shared = option.EBPFSharedOptions{Enabled: new(false)}
 	}

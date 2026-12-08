@@ -173,9 +173,9 @@ internal fun NetProxyApp(themeViewModel: ThemeViewModel) {
     var reconnect by rememberSaveable { mutableStateOf(false) }
     val overlayBackdrop = rememberBlurBackdrop()
 
-    LifecycleResumeEffect(Unit) {
-        moduleAccess.refresh()
-        onPauseOrDispose { }
+    LifecycleResumeEffect(moduleAccess) {
+        moduleAccess.watch()
+        onPauseOrDispose { moduleAccess.stop() }
     }
 
     CompositionLocalProvider(

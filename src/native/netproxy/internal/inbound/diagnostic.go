@@ -64,8 +64,8 @@ func ResolveProbeOptions(config option.EBPFInboundOptions, requestedMode string)
 	return ProbeOptions{
 		RequestedMode:   requested,
 		CoreMode:        coreMode,
-		LocalDataPlane:  dataPlane(config.Local.DataPlane),
-		SharedDataPlane: dataPlane(config.Shared.DataPlane),
+		LocalDataPlane:  dataPlane(config.Local.DataPlane, defaultLocalDataPlane),
+		SharedDataPlane: dataPlane(config.Shared.DataPlane, defaultSharedDataPlane),
 		Network:         network,
 		IPv6:            ipv6,
 		Interface:       interfaceName,

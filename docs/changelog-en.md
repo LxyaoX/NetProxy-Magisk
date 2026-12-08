@@ -14,8 +14,15 @@ Earlier releases are documented in the [Chinese changelog](/changelog).
 
 - Pre-release changelogs are published as a plain Markdown asset, so root managers no longer render the HTML of the `releases/tag` page.
 
+### Manager
+
+- Module connectivity is now probed continuously while the app is in the foreground: a single failure is retried briefly, up to three attempts, before the module is reported unavailable, and a backend restart, config apply or credential redelivery recovers automatically instead of requiring a manual reconnect.
+- When stored credentials no longer match the backend, the manager silently obtains a fresh delivery, so the dashboard no longer sits on the connection-failure card.
+
 ### Inbound
 
+- The default local data plane is now `cgroup`; shared networks keep `socket_assign`. An omitted `data_plane` is projected per path and written explicitly to the runtime config.
+- Data plane option labels drop the "recommended"/"compatibility" suffixes, so all three values show their native names.
 - Removed the TUN inbound backend together with its manager form, backend switching flow, `inbound/tun` config partition, CLI target, tests and documentation. The managed inbound is now eBPF only.
 - `backend` in `inbound.json` accepts only `ebpf`. A `tun` partition written by an older version is dropped on read, so no manual cleanup is needed after upgrading.
 

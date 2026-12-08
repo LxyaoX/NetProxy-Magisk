@@ -387,9 +387,9 @@
     <string name="ebpf_data_paths_both">Redes locais e compartilhadas</string>
     <string name="ebpf_local_settings">Rede local</string>
     <string name="ebpf_data_plane">Plano de dados</string>
-    <string name="ebpf_data_plane_socket_assign">socket_assign (recomendado)</string>
-    <string name="ebpf_data_plane_cgroup">cgroup (compatibilidade)</string>
-    <string name="ebpf_data_plane_packet_rewrite">packet_rewrite (compatibilidade)</string>
+    <string name="ebpf_data_plane_socket_assign">socket_assign</string>
+    <string name="ebpf_data_plane_cgroup">cgroup</string>
+    <string name="ebpf_data_plane_packet_rewrite">packet_rewrite</string>
     <string name="ebpf_shared_default_interface">Manter a interceptação compartilhada no upstream padrão</string>
     <string name="ebpf_shared_default_interface_hint">Desativado por padrão. Apenas para gateways de interface única: mantém as interfaces compartilhadas configuradas anexadas quando se tornam o upstream padrão. Não ativa encaminhamento, NAT ou serviços de hotspot.</string>
     <string name="ebpf_local_dns_mode">Modo de DNS local</string>

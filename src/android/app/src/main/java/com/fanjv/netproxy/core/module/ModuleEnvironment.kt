@@ -11,10 +11,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 internal enum class ModuleConnectionState { READY, UNAVAILABLE, UNTRUSTED }
 internal data class ModuleAvailability(val state: ModuleConnectionState) {
@@ -27,31 +31,70 @@ internal interface ModuleEnvironment {
     suspend fun reconnect(address: String)
 }
 
+/**
+ * 模块可用性由前台常驻探测维护，而不是只在进入前台时问一次：
+ * 后台重启、应用配置或重新交付凭据都可能让单次探测失败，重试与退避重探
+ * 会把这种短暂不可用挡在界面之外，用户不再需要手动点“重新连接”。
+ */
 internal class ModuleAccessViewModel(
     private val environment: ModuleEnvironment,
     scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    private val readyIntervalMillis: Long = 30_000L,
+    private val retryDelayMillis: Long = 2_000L,
+    private val maxRetryDelayMillis: Long = 15_000L,
 ) : ViewModel(scope) {
     private val _state = MutableStateFlow<ModuleAvailability?>(null)
     val state = _state.asStateFlow()
-    private var refreshJob: Job? = null
+    private val probeMutex = Mutex()
+    private var probeJob: Job? = null
+    private var watchJob: Job? = null
+
+    /** 进入前台后持续探测；重复调用不会叠加循环。 */
+    fun watch() {
+        if (watchJob?.isActive == true) return
+        watchJob = viewModelScope.launch {
+            var retry = retryDelayMillis
+            while (isActive) {
+                refresh()
+                probeJob?.join()
+                if (_state.value?.available == true) {
+                    retry = retryDelayMillis
+                    delay(readyIntervalMillis)
+                } else {
+                    delay(retry)
+                    retry = (retry * 2).coerceAtMost(maxRetryDelayMillis)
+                }
+            }
+        }
+    }
+
+    fun stop() {
+        watchJob?.cancel()
+        watchJob = null
+    }
 
     suspend fun reconnect(address: String) {
-        refreshJob?.cancelAndJoin()
+        // 只中止在途探测，循环本身继续运行并在确认后立即重探。
+        probeJob?.cancelAndJoin()
         environment.reconnect(address)
         _state.value = ModuleAvailability(ModuleConnectionState.READY)
     }
 
     fun refresh() {
-        if (refreshJob?.isActive == true) return
-        refreshJob = viewModelScope.launch {
-            _state.value = try {
-                environment.availability()
-            } catch (error: CancellationException) {
-                throw error
-            } catch (_: Exception) {
-                ModuleAvailability(ModuleConnectionState.UNAVAILABLE)
-            }
+        if (probeJob?.isActive == true) return
+        probeJob = viewModelScope.launch { probe() }
+    }
+
+    private suspend fun probe(): ModuleAvailability = probeMutex.withLock {
+        val next = try {
+            environment.availability()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            ModuleAvailability(ModuleConnectionState.UNAVAILABLE)
         }
+        _state.value = next
+        next
     }
 }
 
@@ -64,15 +107,36 @@ internal class AndroidModuleEnvironment(
             ?.getMemoryInfo(info)
     }.totalMem
 
+    /**
+     * 只用无副作用的 `/info` 判定就绪。后台停止服务、应用配置或重新交付凭据时会短暂拒绝连接，
+     * 单次失败不足以判定不可用：短暂退避重试可让界面沿用上一次状态，避免闪出未连接页面。
+     * 凭据失配由传输层清除已保存的交付版本，下一次探测会重新交付并自行恢复。
+     */
     override suspend fun availability(): ModuleAvailability {
-        return try {
-            client.get("/info")
-            ModuleAvailability(ModuleConnectionState.READY)
-        } catch (error: CancellationException) { throw error }
-        catch (error: ModuleApiException) {
-            ModuleAvailability(if (error.resultCode == "api.unauthorized") ModuleConnectionState.UNTRUSTED else ModuleConnectionState.UNAVAILABLE)
+        var lastCode = ""
+        for (attempt in 1..PROBE_ATTEMPTS) {
+            try {
+                client.get("/info")
+                return ModuleAvailability(ModuleConnectionState.READY)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: ModuleApiException) {
+                lastCode = error.resultCode
+            } catch (_: Exception) {
+                lastCode = "api.connection_failed"
+            }
+            if (attempt < PROBE_ATTEMPTS) delay(PROBE_DELAYS[attempt - 1])
         }
+        return ModuleAvailability(
+            if (lastCode == "api.unauthorized") ModuleConnectionState.UNTRUSTED
+            else ModuleConnectionState.UNAVAILABLE
+        )
     }
 
     override suspend fun reconnect(address: String) = client.reconnect(address)
+
+    private companion object {
+        const val PROBE_ATTEMPTS = 3
+        val PROBE_DELAYS = longArrayOf(200, 700)
+    }
 }
