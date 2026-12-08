@@ -11,7 +11,7 @@ class ModuleAccessViewModelTest {
             override val totalMemoryBytes = 0L
             override suspend fun availability() = query()
             override suspend fun reconnect(address: String) { query() }
-        }, scope, readyIntervalMillis = 20, retryDelayMillis = 5, maxRetryDelayMillis = 40)
+        }, scope, retryDelayMillis = 5, maxRetryDelayMillis = 40)
 
     @Test fun watchRetriesTransientFailureAndRecoversWithoutUserAction() = runBlocking {
         val scope = CoroutineScope(coroutineContext + SupervisorJob())
@@ -24,6 +24,22 @@ class ModuleAccessViewModelTest {
             vm.watch()
             withTimeout(2_000) { vm.state.first { it?.available == true } }
             assertEquals(2, calls)
+            vm.stop()
+        } finally { scope.cancel() }
+    }
+
+    @Test fun availableModuleIsNotPolledAfterFirstProbe() = runBlocking {
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        var calls = 0
+        try {
+            val vm = model(scope) {
+                calls++
+                ModuleAvailability(ModuleConnectionState.READY)
+            }
+            vm.watch()
+            withTimeout(2_000) { vm.state.first { it?.available == true } }
+            delay(200)
+            assertEquals(1, calls)
             vm.stop()
         } finally { scope.cancel() }
     }
@@ -51,7 +67,7 @@ class ModuleAccessViewModelTest {
         } finally { scope.cancel() }
     }
 
-    @Test fun failureAfterSuccessIsPublishedInsteadOfKeepingStaleAccess() = runBlocking {
+    @Test fun resumeProbePublishesFailureAfterSuccess() = runBlocking {
         val scope = CoroutineScope(coroutineContext + SupervisorJob())
         var fail = false
         try {
@@ -61,7 +77,25 @@ class ModuleAccessViewModelTest {
             vm.watch()
             withTimeout(2_000) { vm.state.first { it?.available == true } }
             fail = true
+            vm.stop()
+            vm.watch()
             withTimeout(2_000) { vm.state.first { it?.available == false } }
+            vm.stop()
+        } finally { scope.cancel() }
+    }
+
+    @Test fun failureRetriesAreBoundedAndStop() = runBlocking {
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        var calls = 0
+        try {
+            val vm = model(scope) {
+                calls++
+                ModuleAvailability(ModuleConnectionState.UNAVAILABLE)
+            }
+            vm.watch()
+            withTimeout(3_000) { vm.state.first { it != null && !it.available } }
+            delay(500)
+            assertEquals(5, calls)
             vm.stop()
         } finally { scope.cancel() }
     }
@@ -104,7 +138,7 @@ class ModuleAccessViewModelTest {
         try {
             vm.watch()
             withTimeout(2_000) { entered.await() }
-            delay(100)
+            delay(400)
             assertNull(vm.state.value)
         } finally { scope.cancel() }
     }

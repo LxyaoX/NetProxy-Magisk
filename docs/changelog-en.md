@@ -16,7 +16,7 @@ Earlier releases are documented in the [Chinese changelog](/changelog).
 
 ### Manager
 
-- Module connectivity is now probed continuously while the app is in the foreground: a single failure is retried briefly, up to three attempts, before the module is reported unavailable, and a backend restart, config apply or credential redelivery recovers automatically instead of requiring a manual reconnect.
+- Module connectivity is probed once when the app comes to the foreground: a failing probe is retried briefly, then backed off for a bounded window of about 29 seconds, and nothing is polled once the module is reachable. A backend restart, config apply or credential redelivery still recovers automatically instead of requiring a manual reconnect.
 - When stored credentials no longer match the backend, the manager silently obtains a fresh delivery, so the dashboard no longer sits on the connection-failure card.
 
 ### Inbound

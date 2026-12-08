@@ -15,7 +15,6 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -32,14 +31,12 @@ internal interface ModuleEnvironment {
 }
 
 /**
- * 模块可用性由前台常驻探测维护，而不是只在进入前台时问一次：
- * 后台重启、应用配置或重新交付凭据都可能让单次探测失败，重试与退避重探
- * 会把这种短暂不可用挡在界面之外，用户不再需要手动点“重新连接”。
+ * 模块可用性在进入前台时探测一次；失败才在有限窗口内退避重试，
+ * 可用后立即停止，不维持常驻定时器。恢复前台会重新探测。
  */
 internal class ModuleAccessViewModel(
     private val environment: ModuleEnvironment,
     scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
-    private val readyIntervalMillis: Long = 30_000L,
     private val retryDelayMillis: Long = 2_000L,
     private val maxRetryDelayMillis: Long = 15_000L,
 ) : ViewModel(scope) {
@@ -49,21 +46,18 @@ internal class ModuleAccessViewModel(
     private var probeJob: Job? = null
     private var watchJob: Job? = null
 
-    /** 进入前台后持续探测；重复调用不会叠加循环。 */
+    /** 进入前台探测一次；仅在失败时退避重试，可用后不再占用定时器。 */
     fun watch() {
         if (watchJob?.isActive == true) return
         watchJob = viewModelScope.launch {
             var retry = retryDelayMillis
-            while (isActive) {
+            repeat(MAX_ATTEMPTS) { attempt ->
                 refresh()
                 probeJob?.join()
-                if (_state.value?.available == true) {
-                    retry = retryDelayMillis
-                    delay(readyIntervalMillis)
-                } else {
-                    delay(retry)
-                    retry = (retry * 2).coerceAtMost(maxRetryDelayMillis)
-                }
+                if (_state.value?.available == true) return@launch
+                if (attempt == MAX_ATTEMPTS - 1) return@launch
+                delay(retry)
+                retry = (retry * 2).coerceAtMost(maxRetryDelayMillis)
             }
         }
     }
@@ -74,7 +68,7 @@ internal class ModuleAccessViewModel(
     }
 
     suspend fun reconnect(address: String) {
-        // 只中止在途探测，循环本身继续运行并在确认后立即重探。
+        // 只中止在途探测；确认成功后探测循环直接采用新状态并结束。
         probeJob?.cancelAndJoin()
         environment.reconnect(address)
         _state.value = ModuleAvailability(ModuleConnectionState.READY)
@@ -95,6 +89,11 @@ internal class ModuleAccessViewModel(
         }
         _state.value = next
         next
+    }
+
+    private companion object {
+        /** 失败窗口约 29 秒（2+4+8+15），覆盖服务重启与凭据重新交付。 */
+        const val MAX_ATTEMPTS = 5
     }
 }
 
