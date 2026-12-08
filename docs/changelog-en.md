@@ -5,6 +5,15 @@ Earlier releases are documented in the [Chinese changelog](/changelog).
 
 ## Unreleased
 
+### Installer
+
+- Flashing the module now always installs or updates the manager without asking, and no longer offers a skip option, so unattended flashes never wait for a key press.
+- Module authors are Fanju and Lxyao again.
+
+### Updates
+
+- Pre-release changelogs are published as a plain Markdown asset, so root managers no longer render the HTML of the `releases/tag` page.
+
 ### Inbound
 
 - Removed the TUN inbound backend together with its manager form, backend switching flow, `inbound/tun` config partition, CLI target, tests and documentation. The managed inbound is now eBPF only.

@@ -388,57 +388,37 @@ test_manager_install() (
     fi
   }
   dumpsys() { printf 'unexpected dumpsys call\n' >> "$CALL_LOG"; return 1; }
-  wait_volume_key() { next_test_key "$@"; }
+  wait_volume_key() { printf 'unexpected volume key\n' >> "$CALL_LOG"; return 1; }
   if install_bundled_manager > "$WORKDIR/manager"; then exit 1; fi
   grep -Fq '安装 NetProxy 管理器' "$WORKDIR/manager"
   grep -Fq '缺少' "$WORKDIR/manager"
   [ ! -s "$CALL_LOG" ]
-  : > "$STAGE/NetProxy.apk"
-  if install_bundled_manager > "$WORKDIR/manager"; then exit 1; fi
-  for pair in 'down:install' 'timeout:install' 'up down:skip' 'up up down:install'; do
-    CHOICES="${pair%:*}"
-    : > "$CALL_LOG"
-    printf 'manager fixture\n' > "$STAGE/NetProxy.apk"
-    install_bundled_manager > "$WORKDIR/manager"
-    [ ! -e "$STAGE/NetProxy.apk" ]
-    [ "$(sed -n '5p' "$WORKDIR/manager")" = '' ]
-    [ "$(sed -n '6p' "$WORKDIR/manager")" = '  1. 安装或更新管理器（默认）' ]
-    grep -Fq '[音量+] 循环选择  [音量-] 确认' "$WORKDIR/manager"
-    if [ "${pair##*:}" = skip ]; then
-      [ ! -s "$CALL_LOG" ]
-      grep -Fq '已跳过管理器安装' "$WORKDIR/manager"
-    else
-      grep -Fxq "pm install -r $STAGE/NetProxy.apk" "$CALL_LOG"
-      [ "$(wc -l < "$CALL_LOG")" -eq 1 ]
-      grep -Fq '管理器安装成功' "$WORKDIR/manager"
-    fi
-  done
-  for CHOICES in 'up timeout' 'error'; do
-    : > "$CALL_LOG"
-    printf 'manager fixture\n' > "$STAGE/NetProxy.apk"
-    if install_bundled_manager > "$WORKDIR/manager"; then exit 1; fi
-    [ ! -s "$CALL_LOG" ]
-    [ -f "$STAGE/NetProxy.apk" ]
-    assert_module "$LIVE/config/module.json" current
-  done
-  # 重复安装仍直接调用覆盖安装，不读取已安装版本或自动跳过。
-  CHOICES=down
+
+  # 有 APK 时直接覆盖安装，不产生任何按键选择提示。
   : > "$CALL_LOG"
   printf 'manager fixture\n' > "$STAGE/NetProxy.apk"
   install_bundled_manager > "$WORKDIR/manager"
-  CHOICES=down
+  grep -Fxq "pm install -r $STAGE/NetProxy.apk" "$CALL_LOG"
+  [ "$(wc -l < "$CALL_LOG")" -eq 1 ]
+  grep -Fq '管理器安装成功' "$WORKDIR/manager"
+  ! grep -Fq '音量' "$WORKDIR/manager"
+  [ ! -e "$STAGE/NetProxy.apk" ]
+
+  # 重复刷入同样直接覆盖安装，不读取已安装版本。
+  : > "$CALL_LOG"
   printf 'manager fixture\n' > "$STAGE/NetProxy.apk"
   install_bundled_manager > "$WORKDIR/manager"
-  [ "$(wc -l < "$CALL_LOG")" -eq 2 ]
+  [ "$(wc -l < "$CALL_LOG")" -eq 1 ]
+  [ ! -e "$STAGE/NetProxy.apk" ]
+
   MANAGER_INSTALL_EXIT=1
-  CHOICES=down
   printf 'manager fixture\n' > "$STAGE/NetProxy.apk"
   install_bundled_manager > "$WORKDIR/manager"
   grep -Fq '管理器安装失败' "$WORKDIR/manager"
   grep -Fq 'INSTALL_FAILED_UPDATE_INCOMPATIBLE' "$WORKDIR/manager"
   grep -Fq '未卸载或清除现有应用' "$WORKDIR/manager"
   [ ! -e "$STAGE/NetProxy.apk" ]
-  CHOICES=timeout
+
   printf 'manager fixture\n' > "$STAGE/NetProxy.apk"
   rm() { return 1; }
   if install_bundled_manager > "$WORKDIR/manager"; then exit 1; fi

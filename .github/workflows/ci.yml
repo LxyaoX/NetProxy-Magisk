@@ -102,7 +102,7 @@ jobs:
             --arg version "Module ${VERSION}-${COMMIT_COUNT}" \
             --argjson versionCode "${COMMIT_COUNT}" \
             --arg zipUrl "https://github.com/${GITHUB_REPOSITORY}/releases/download/nightly/${MODULE_NAME}" \
-            --arg changelog "https://github.com/${GITHUB_REPOSITORY}/releases/tag/nightly" \
+            --arg changelog "https://github.com/${GITHUB_REPOSITORY}/releases/download/nightly/changelog.md" \
             '{version: $version, versionCode: $versionCode, zipUrl: $zipUrl, changelog: $changelog}' \
             > update.json
           cat update.json
@@ -144,12 +144,16 @@ jobs:
           sleep 2
           
           # 创建新的 nightly 发布并上传资产
+          # 更新日志以纯 Markdown 资产提供：管理器会直接显示该文件内容，
+          # 不能指向 releases/tag 页面，否则根管理器里看到的是 HTML 源码。
+          cp "$notes_file" changelog.md
+
           gh release create nightly \
             --target "$GITHUB_SHA" \
             --prerelease \
             --title "nightly Pre-release" \
             --notes-file "$notes_file" \
-            "$MODULE_NAME" update.json
+            "$MODULE_NAME" update.json changelog.md
 
       - name: Telegram 构建成功通知
         if: success()

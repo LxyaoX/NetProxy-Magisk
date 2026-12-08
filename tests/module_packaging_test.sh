@@ -33,7 +33,7 @@ assert_not_contains() {
 
 assert_contains "$BUILD_ACTION" 'sh .github/scripts/build-metadata.sh'
 assert_contains "$BUILD_ACTION" 'version=$VERSION-$COMMIT_COUNT'
-assert_contains "$ROOT/src/module/module.prop" 'author=LxyaoX'
+assert_contains "$ROOT/src/module/module.prop" 'author=Fanju&Lxyao'
 assert_contains "$ROOT/src/module/module.prop" 'releases/download/nightly/update.json'
 assert_contains "$ANDROID_ACTION" 'sh .github/scripts/build-metadata.sh'
 assert_contains "$BUILD_ACTION" 'sh .github/scripts/package-module.sh'
@@ -144,7 +144,8 @@ assert_contains "$SHARED_WORKFLOW" '            src/module/config/singbox'
 assert_contains "$SHARED_WORKFLOW" '            .github/signing'
 assert_contains "$CI_WORKFLOW" '--target "$GITHUB_SHA"'
 assert_contains "$CI_WORKFLOW" 'releases/download/nightly/${MODULE_NAME}'
-assert_contains "$CI_WORKFLOW" '"$MODULE_NAME" update.json'
+assert_contains "$CI_WORKFLOW" 'releases/download/nightly/changelog.md'
+assert_contains "$CI_WORKFLOW" '"$MODULE_NAME" update.json changelog.md'
 assert_contains "$CI_WORKFLOW" 'COMMIT_MESSAGE=$(git log -1 --format=%s "$GITHUB_SHA")'
 assert_contains "$CI_WORKFLOW" 'parse-mode: ""'
 sed -n '/      - name: Telegram 构建成功通知/,/        with:/p' "$CI_WORKFLOW" |

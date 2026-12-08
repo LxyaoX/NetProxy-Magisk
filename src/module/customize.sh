@@ -498,7 +498,7 @@ schedule_hot_update() {
 }
 
 # 参数: 无。
-# 返回: 0=完成（APK 安装失败不阻塞），1=包损坏、按键读取或 APK 清理失败。
+# 返回: 0=完成（APK 安装失败不阻塞），1=包损坏或 APK 清理失败。
 install_bundled_manager() {
   local install_output
   print_title "安装 NetProxy 管理器"
@@ -506,17 +506,13 @@ install_bundled_manager() {
     print_error "安装包缺少 NetProxy 管理器 APK"
     return 1
   fi
-  choose_volume_option 10 "安装或更新管理器" "跳过管理器安装" || return 1
-  if [ "$VOLUME_CHOICE" -eq 2 ]; then
-    print_step "已跳过管理器安装"
+  # 始终覆盖安装，不询问是否更新：无人值守刷入不能停在按键等待。
+  # PackageManager 经 Binder 接收输出描述符，不能直接写入安装器的 system_file 日志。
+  if install_output="$(pm install -r "$MODPATH/NetProxy.apk" < /dev/null 2>&1)"; then
+    print_ok "管理器安装成功"
   else
-    # PackageManager 经 Binder 接收输出描述符，不能直接写入安装器的 system_file 日志。
-    if install_output="$(pm install -r "$MODPATH/NetProxy.apk" < /dev/null 2>&1)"; then
-      print_ok "管理器安装成功"
-    else
-      print_warn "管理器安装失败，模块安装继续；未卸载或清除现有应用"
-      ui_print "  $install_output"
-    fi
+    print_warn "管理器安装失败，模块安装继续；未卸载或清除现有应用"
+    ui_print "  $install_output"
   fi
   rm -f "$MODPATH/NetProxy.apk"
 }
