@@ -307,7 +307,7 @@ export function buildReport(data, context = {}) {
   }
 
   const serverUrl = context.serverUrl || 'https://github.com'
-  const repository = context.repository || 'Fanju6/NetProxy-Magisk'
+  const repository = context.repository || 'LxyaoX/NetProxy-Magisk'
   const workflowUrl = `${serverUrl}/${repository}/actions/workflows/update-resources.yml`
   const lines = [
     '## 每周自动更新',

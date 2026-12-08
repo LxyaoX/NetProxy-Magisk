@@ -161,14 +161,14 @@ export default defineConfig({
       ]
     },
 
-    socialLinks: [{ icon: 'github', link: 'https://github.com/Fanju6/NetProxy-Magisk' }],
+    socialLinks: [{ icon: 'github', link: 'https://github.com/LxyaoX/NetProxy-Magisk' }],
     editLink: {
-      pattern: 'https://github.com/Fanju6/NetProxy-Magisk/edit/main/docs/:path',
+      pattern: 'https://github.com/LxyaoX/NetProxy-Magisk/edit/main/docs/:path',
       text: '在 GitHub 上编辑此页'
     },
     footer: {
       message: `基于 GPL-3.0 许可证发布 · <a href="${basePath}privacy">隐私政策</a>`,
-      copyright: 'Copyright © 2024-present Fanju'
+      copyright: 'Copyright © 2024-present LxyaoX'
     },
     search: { provider: 'local' },
     outline: { label: '本页内容', level: [2, 3] },

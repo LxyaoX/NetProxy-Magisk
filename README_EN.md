@@ -10,17 +10,17 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Fanju6/NetProxy-Magisk/releases">
-    <img src="https://img.shields.io/github/v/release/Fanju6/NetProxy-Magisk?style=flat-square&label=Release&color=blue" alt="Latest Release" />
+  <a href="https://github.com/LxyaoX/NetProxy-Magisk/releases">
+    <img src="https://img.shields.io/github/v/release/LxyaoX/NetProxy-Magisk?style=flat-square&label=Release&color=blue" alt="Latest Release" />
   </a>
-  <a href="https://github.com/Fanju6/NetProxy-Magisk/releases">
-    <img src="https://img.shields.io/github/downloads/Fanju6/NetProxy-Magisk/total?style=flat-square&color=green" alt="Downloads" />
+  <a href="https://github.com/LxyaoX/NetProxy-Magisk/releases">
+    <img src="https://img.shields.io/github/downloads/LxyaoX/NetProxy-Magisk/total?style=flat-square&color=green" alt="Downloads" />
   </a>
   <img src="https://img.shields.io/badge/Core-sing--box-blueviolet?style=flat-square" alt="sing-box Core" />
 </p>
 
 <p align="center">
-  <a href="https://github.com/Fanju6/NetProxy-Magisk/releases">Download Module & Manager</a> ·
+  <a href="https://github.com/LxyaoX/NetProxy-Magisk/releases">Download Module & Manager</a> ·
   <a href="https://lxyaox.github.io/NetProxy-Magisk/">Documentation</a> ·
   <a href="src/android/">Manager Source</a> ·
   <a href="https://t.me/NetProxy_Magisk">Telegram</a>
@@ -59,7 +59,7 @@ Requires an `arm64-v8a` Android device with Magisk, KernelSU, or APatch. Traffic
 
 eBPF is selected by default. Choose TUN under **Settings → Inbound settings**. See [Installation and Upgrades](https://lxyaox.github.io/NetProxy-Magisk/guide/installation) for device requirements and installation options.
 
-1. Download `NetProxy_<version>_<build>.zip` from [Releases](https://github.com/Fanju6/NetProxy-Magisk/releases). It includes the module and Android Manager.
+1. Download `NetProxy_<version>_<build>.zip` from [Releases](https://github.com/LxyaoX/NetProxy-Magisk/releases). It includes the module and Android Manager.
 2. Flash it in your root manager, choose how to retain data and whether to install the Android Manager, then wait for installation to finish.
 3. Open the Android Manager to connect to the module automatically. Import nodes on the **Nodes** page or add a subscription on the **Subscriptions** page.
 4. On the **Nodes** page, choose a group and automatic or manual selection, then return to **Dashboard** to start the service.
@@ -121,8 +121,8 @@ Thanks also to [CHIZI-0618/sing-box](https://github.com/CHIZI-0618/sing-box), [X
 ## Community and Contributing
 
 - [Telegram Group](https://t.me/NetProxy_Magisk)
-- [Report an Issue](https://github.com/Fanju6/NetProxy-Magisk/issues)
-- [Submit a Pull Request](https://github.com/Fanju6/NetProxy-Magisk/pulls)
+- [Report an Issue](https://github.com/LxyaoX/NetProxy-Magisk/issues)
+- [Submit a Pull Request](https://github.com/LxyaoX/NetProxy-Magisk/pulls)
 
 ## License
 
@@ -130,4 +130,4 @@ Thanks also to [CHIZI-0618/sing-box](https://github.com/CHIZI-0618/sing-box), [X
 
 ## Star
 
-[![Star History Chart](https://star-history.dera.page/svg?repos=Fanju6/NetProxy-Magisk&type=date&legend=top-left)](https://star-history.dera.page/#Fanju6/NetProxy-Magisk&type=date&legend=top-left)
+[![Star History Chart](https://star-history.dera.page/svg?repos=LxyaoX/NetProxy-Magisk&type=date&legend=top-left)](https://star-history.dera.page/#LxyaoX/NetProxy-Magisk&type=date&legend=top-left)

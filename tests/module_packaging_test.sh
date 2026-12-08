@@ -33,7 +33,7 @@ assert_not_contains() {
 
 assert_contains "$BUILD_ACTION" 'sh .github/scripts/build-metadata.sh'
 assert_contains "$BUILD_ACTION" 'version=$VERSION-$COMMIT_COUNT'
-assert_contains "$ROOT/src/module/module.prop" 'author=Fanju&Lxyao'
+assert_contains "$ROOT/src/module/module.prop" 'author=LxyaoX'
 assert_contains "$ROOT/src/module/module.prop" 'releases/download/nightly/update.json'
 assert_contains "$ANDROID_ACTION" 'sh .github/scripts/build-metadata.sh'
 assert_contains "$BUILD_ACTION" 'sh .github/scripts/package-module.sh'
@@ -125,7 +125,7 @@ assert_not_contains "$RELEASE_WORKFLOW" 'sync-kernelsu|actions: write'
 [ ! -e "$ROOT/module.json" ]
 [ ! -e "$ROOT/.github/workflows/sync-kernelsu.yml" ]
 assert_contains "$ROOT/module.yaml" 'id: netproxy'
-assert_contains "$ROOT/module.yaml" 'starsRepository: Fanju6/NetProxy-Magisk'
+assert_contains "$ROOT/module.yaml" 'starsRepository: LxyaoX/NetProxy-Magisk'
 assert_not_contains "$RELEASE_WORKFLOW" 'body_path:[[:space:]]*docs/changelog\.md'
 assert_not_contains "$RELEASE_WORKFLOW" 'full_name|lite_name|FULL_NAME|LITE_NAME'
 

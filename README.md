@@ -10,17 +10,17 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Fanju6/NetProxy-Magisk/releases">
-    <img src="https://img.shields.io/github/v/release/Fanju6/NetProxy-Magisk?style=flat-square&label=Release&color=blue" alt="Latest Release" />
+  <a href="https://github.com/LxyaoX/NetProxy-Magisk/releases">
+    <img src="https://img.shields.io/github/v/release/LxyaoX/NetProxy-Magisk?style=flat-square&label=Release&color=blue" alt="Latest Release" />
   </a>
-  <a href="https://github.com/Fanju6/NetProxy-Magisk/releases">
-    <img src="https://img.shields.io/github/downloads/Fanju6/NetProxy-Magisk/total?style=flat-square&color=green" alt="Downloads" />
+  <a href="https://github.com/LxyaoX/NetProxy-Magisk/releases">
+    <img src="https://img.shields.io/github/downloads/LxyaoX/NetProxy-Magisk/total?style=flat-square&color=green" alt="Downloads" />
   </a>
   <img src="https://img.shields.io/badge/Core-sing--box-blueviolet?style=flat-square" alt="sing-box Core" />
 </p>
 
 <p align="center">
-  <a href="https://github.com/Fanju6/NetProxy-Magisk/releases">下载模块与管理器</a> ·
+  <a href="https://github.com/LxyaoX/NetProxy-Magisk/releases">下载模块与管理器</a> ·
   <a href="https://lxyaox.github.io/NetProxy-Magisk/">使用文档</a> ·
   <a href="src/android/">管理器源码</a> ·
   <a href="https://t.me/NetProxy_Magisk">Telegram</a>
@@ -59,7 +59,7 @@ NetProxy 是面向已 Root Android 设备的系统级透明代理模块，支持
 
 全新安装默认使用 TUN 接管本机流量，可在“设置 → 入站设置”中切换至 eBPF。保留数据升级沿用所选后端。设备能力要求与安装选项见[安装与升级](https://lxyaox.github.io/NetProxy-Magisk/guide/installation)。
 
-1. 从 [Releases](https://github.com/Fanju6/NetProxy-Magisk/releases) 下载 `NetProxy_<版本>_<构建号>.zip`，内含模块和 Android 管理器。
+1. 从 [Releases](https://github.com/LxyaoX/NetProxy-Magisk/releases) 下载 `NetProxy_<版本>_<构建号>.zip`，内含模块和 Android 管理器。
 2. 在 Root 管理器中刷入，按提示选择数据保留方式及是否安装管理器；等待安装完成。
 3. 打开 Android 管理器，自动连接模块，在“节点”页导入节点，或在“订阅”页添加订阅。
 4. 在“节点”页选择分组与自动 / 手动节点，返回“仪表盘”开启服务。
@@ -121,8 +121,8 @@ tests/               契约与回归测试
 ## 交流与贡献
 
 - [Telegram 群组](https://t.me/NetProxy_Magisk)
-- [提交 Issue](https://github.com/Fanju6/NetProxy-Magisk/issues)
-- [提交 Pull Request](https://github.com/Fanju6/NetProxy-Magisk/pulls)
+- [提交 Issue](https://github.com/LxyaoX/NetProxy-Magisk/issues)
+- [提交 Pull Request](https://github.com/LxyaoX/NetProxy-Magisk/pulls)
 
 ## 许可证
 
@@ -130,4 +130,4 @@ tests/               契约与回归测试
 
 ## Star
 
-[![Star History Chart](https://star-history.dera.page/svg?repos=Fanju6/NetProxy-Magisk&type=date&legend=top-left)](https://star-history.dera.page/#Fanju6/NetProxy-Magisk&type=date&legend=top-left)
+[![Star History Chart](https://star-history.dera.page/svg?repos=LxyaoX/NetProxy-Magisk&type=date&legend=top-left)](https://star-history.dera.page/#LxyaoX/NetProxy-Magisk&type=date&legend=top-left)

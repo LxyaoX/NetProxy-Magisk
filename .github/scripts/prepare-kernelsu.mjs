@@ -4,8 +4,8 @@ import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-export const sourceRepository = 'Fanju6/NetProxy-Magisk'
-export const distributionRepository = 'Fanju6/NetProxy-Releases'
+export const sourceRepository = 'LxyaoX/NetProxy-Magisk'
+export const distributionRepository = 'LxyaoX/NetProxy-Releases'
 
 export function releaseIdentity(tag, count) {
   if (!/^v\d+\.\d+\.\d+$/.test(tag ?? '')) throw new Error('KernelSU 分发仅接受正式版本 tag')

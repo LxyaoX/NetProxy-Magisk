@@ -87,7 +87,7 @@ jobs:
         with:
           zip: ${{ env.MODULE_NAME }}
           tag: ${{ github.ref_name }}
-          repository: Fanju6/NetProxy-Releases
+          repository: LxyaoX/NetProxy-Releases
           token: ${{ secrets.DIST_REPO_TOKEN }}
           require-immutable: true
           dry-run: true
