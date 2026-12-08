@@ -19,7 +19,7 @@ require (
 replace (
 	// sing-box 1.15.0-alpha.17 的 go.mod 指向 sing-quic 的 2c66a5f5ee95，该提交只存在于 reF1nd 的 fork，直接按原版本替换。
 	github.com/sagernet/sing-box => github.com/reF1nd/sing-box v1.15.0-alpha.17-reF1nd
-	github.com/sagernet/sing-quic => github.com/reF1nd/sing-quic v0.7.2-0.20261203141856-2c66a5f5ee95
+	github.com/sagernet/sing-quic => github.com/reF1nd/sing-quic v0.7.2-0.20261204043913-9b628e33ef1b
 )
 
 require (
