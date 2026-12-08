@@ -1,0 +1,37 @@
+# Changelog
+
+This page lists stable releases published on GitHub Releases, newest first. Nightly Pre-releases are not included.
+Earlier releases are documented in the [Chinese changelog](/changelog).
+
+## Version 8.8.0 (2026-12-08)
+
+### Core
+
+- Updated to sing-box `v1.15.0-alpha.17-reF1nd`, following the upstream fork commits of quic-go, sing-anytls, sing-snell and sing-tun.
+- Removed `auto_redirect_tproxy_mark`, which upstream no longer accepts. Delete the field from custom configurations that still carry it.
+- Synced the December geosite and geolocation rule updates.
+
+### Routing
+
+- Custom routing rules can specify where they are inserted. The editor derives a default priority from the rule purpose; on conflict it keeps the conditions and policy group and asks for a new position without reordering existing rules.
+- App matching entries moved to the end of the rule list, matching the order actually written to the configuration.
+
+### Manager
+
+- The manager is now signed with a fixed test key, so later builds can be installed over the previous one. Devices still running the old signature must uninstall the manager first; module data is unaffected.
+- Build toolchain and Miuix moved to 0.9.5-rc05, with the official symbol icon set. Layout and workflows are unchanged.
+
+### Updates and docs
+
+- The in-module update check now points to this repository's nightly channel. Version names include the build number, for example `v8.8.0-1180`.
+- The documentation site moved to GitHub Pages (https://lxyaox.github.io/NetProxy-Magisk/). Repository, docs and About page now credit LxyaoX.
+- Go and docs dependencies updated; Android dependencies and the build toolchain are current.
+
+### Upgrade notes
+
+- Upgrading from 8.7.x can keep existing data.
+- The manager signature changed. If an in-place install is rejected, uninstall the old manager and install the package shipped with the module.
+- Remove `auto_redirect_tproxy_mark` from custom configurations before saving.
+
+* * *
+

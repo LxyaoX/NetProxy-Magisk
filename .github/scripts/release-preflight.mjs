@@ -9,7 +9,7 @@ function readModuleVersion(content) {
   return match[1].trim()
 }
 
-export function validateRelease({ tag, moduleProp, changelog }) {
+export function validateRelease({ tag, moduleProp, changelog, translatedChangelog }) {
   if (!/^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u.test(tag ?? "")) {
     throw new Error(`发布 tag 必须为 v<版本号>：${tag || "(空)"}`)
   }
@@ -21,20 +21,24 @@ export function validateRelease({ tag, moduleProp, changelog }) {
   }
 
   const notes = extractReleaseNotes(changelog, version)
+  if (translatedChangelog) {
+    extractReleaseNotes(translatedChangelog, version)
+  }
   return { version, notes }
 }
 
 async function main() {
-  const [, , modulePropPath, changelogPath, tag] = process.argv
+  const [, , modulePropPath, changelogPath, tag, translatedChangelogPath] = process.argv
   if (!modulePropPath || !changelogPath || !tag) {
-    throw new Error("用法: node release-preflight.mjs <module.prop> <changelog> <tag>")
+    throw new Error("用法: node release-preflight.mjs <module.prop> <changelog> <tag> [translated-changelog]")
   }
 
-  const [moduleProp, changelog] = await Promise.all([
+  const [moduleProp, changelog, translatedChangelog] = await Promise.all([
     readFile(modulePropPath, "utf8"),
     readFile(changelogPath, "utf8"),
+    translatedChangelogPath ? readFile(translatedChangelogPath, "utf8") : undefined,
   ])
-  const result = validateRelease({ tag, moduleProp, changelog })
+  const result = validateRelease({ tag, moduleProp, changelog, translatedChangelog })
   console.log(`发布预检通过: v${result.version}`)
 }
 

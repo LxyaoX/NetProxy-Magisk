@@ -42,7 +42,7 @@ jobs:
             exit 1
           }
           node .github/scripts/release-preflight.mjs \
-            src/module/module.prop docs/changelog.md "$TAG"
+            src/module/module.prop docs/changelog.md "$TAG" docs/changelog-en.md
 
   build:
     name: 并行构建模块与管理器
@@ -111,7 +111,8 @@ jobs:
           node .github/scripts/extract-release-notes.mjs \
             docs/changelog.md \
             "$VERSION" \
-            "$RUNNER_TEMP/release-notes.md"
+            "$RUNNER_TEMP/release-notes.md" \
+            docs/changelog-en.md
 
       - name: 发布 GitHub Release
         uses: softprops/action-gh-release@v3

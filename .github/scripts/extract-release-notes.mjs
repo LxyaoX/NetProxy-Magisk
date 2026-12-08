@@ -5,6 +5,7 @@ const versionPattern = String.raw`\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?`
 const releaseHeadingPatterns = [
   new RegExp(`^##\\s+版本\\s*v?(${versionPattern})(?=\\s|[（(]|$)`, "u"),
   new RegExp(`^##\\s+v(${versionPattern})(?=\\s|[（(]|$)`, "u"),
+  new RegExp(`^##\\s+Version\\s+v?(${versionPattern})(?=\\s|[（(]|$)`, "u"),
   new RegExp(`^##\\s+🎉\\s+v?(${versionPattern})(?=\\s|[（(]|$)`, "u"),
 ]
 
@@ -60,15 +61,21 @@ export function extractReleaseNotes(markdown, rawVersion) {
   return `${notes}\n`
 }
 
+export function combineReleaseNotes(notes, translatedNotes) {
+  return translatedNotes ? `${notes.trim()}\n\n---\n\n${translatedNotes}` : notes
+}
+
 async function main() {
-  const [, , changelogPath, version, outputPath] = process.argv
+  const [, , changelogPath, version, outputPath, translatedChangelogPath] = process.argv
   if (!changelogPath || !version || !outputPath) {
-    throw new Error("用法: node extract-release-notes.mjs <changelog> <version> <output>")
+    throw new Error("用法: node extract-release-notes.mjs <changelog> <version> <output> [translated-changelog]")
   }
 
-  const markdown = await readFile(changelogPath, "utf8")
-  const notes = extractReleaseNotes(markdown, version)
-  await writeFile(outputPath, notes, "utf8")
+  const notes = extractReleaseNotes(await readFile(changelogPath, "utf8"), version)
+  const translatedNotes = translatedChangelogPath
+    ? extractReleaseNotes(await readFile(translatedChangelogPath, "utf8"), version)
+    : ""
+  await writeFile(outputPath, combineReleaseNotes(notes, translatedNotes), "utf8")
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

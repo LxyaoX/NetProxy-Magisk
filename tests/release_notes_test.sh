@@ -17,6 +17,14 @@ cleanup() {
 trap cleanup EXIT HUP INT TERM
 mkdir -p "$TMP_DIR"
 
+node "$SCRIPT" "$CHANGELOG" "v8.8.0" "$TMP_DIR/8.8.0.md" "$ROOT/docs/changelog-en.md"
+grep -Fq '## 版本 8.8.0' "$TMP_DIR/8.8.0.md"
+grep -Fq '## Version 8.8.0' "$TMP_DIR/8.8.0.md"
+if node "$SCRIPT" "$CHANGELOG" "8.7.4" "$TMP_DIR/8.7.4-bilingual.md" "$ROOT/docs/changelog-en.md" >/dev/null 2>&1; then
+  printf '%s\n' '英文更新日志缺少对应版本时应报错' >&2
+  exit 1
+fi
+
 node "$SCRIPT" "$CHANGELOG" "v8.0.0" "$TMP_DIR/8.0.0.md"
 grep -Fq '## 版本 8.0.0' "$TMP_DIR/8.0.0.md"
 if grep -Fq '## 版本 7.2.0' "$TMP_DIR/8.0.0.md"; then

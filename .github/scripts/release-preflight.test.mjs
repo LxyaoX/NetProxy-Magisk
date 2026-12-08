@@ -59,3 +59,30 @@ test("发布预检拒绝只有标题或空白正文的更新日志", () => {
     }), /更新日志为空/)
   }
 })
+
+const translatedChangelog = `# Changelog
+
+## Version 8.2.3
+
+This release.
+`
+
+test("发布预检接受带英文更新日志的发布", () => {
+  const result = validateRelease({
+    tag: "v8.2.3",
+    moduleProp: "version=v8.2.3\n",
+    changelog,
+    translatedChangelog,
+  })
+
+  assert.equal(result.version, "8.2.3")
+})
+
+test("发布预检拒绝英文更新日志缺少对应版本", () => {
+  assert.throws(() => validateRelease({
+    tag: "v8.2.3",
+    moduleProp: "version=v8.2.3\n",
+    changelog,
+    translatedChangelog: "# Changelog\n\n## Version 8.2.2\n\nPrevious release.\n",
+  }), /找不到版本/)
+})

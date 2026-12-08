@@ -225,7 +225,7 @@ Android Root、开机启动、模块命令、快捷设置磁贴、eBPF、热点�
 
 ## 版本与发布
 
-- `src/module/module.prop` 的 `version=` 只写基线（如 `v8.7.4`），打包时由 CI 追加 `-<构建号>`；`versionCode` 同样由 CI 按提交数写入，手改会在下次构建被覆盖。
+- `src/module/module.prop` 的 `version=` 只写基线（如 `v8.8.0`），打包时由 CI 追加 `-<构建号>`；`versionCode` 同样由 CI 按提交数写入，手改会在下次构建被覆盖。
 - 模块自更新清单 `updateJson` 指向本仓库 `nightly` Pre-release 里的 `update.json`，设备因此能收到开发包更新；正式 Release 仍上传按 tag 生成的 `update.json`，供已装正式版的旧模块升级。
 - CI 打包的是 `src/module/` 的内容而非目录本身，模块 zip 根目录直接是 `module.prop`。新增顶层文件时确认它应当出现在模块根目录。
 
