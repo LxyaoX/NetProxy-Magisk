@@ -33,10 +33,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: 拉取对应版本的发布元数据
+      - name: 拉取分发脚本与发布元数据
         uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.tag }}
+          ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0
           filter: blob:none
           persist-credentials: false

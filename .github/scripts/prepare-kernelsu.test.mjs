@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { distributionRepository, prepare, releaseIdentity, sourceAsset, sourceRepository, verifyExisting, verifyPackage } from './prepare-kernelsu.mjs'
+import { distributionRepository, prepare, publishedIdentity, releaseIdentity, sourceAsset, sourceRepository, verifyExisting, verifyPackage } from './prepare-kernelsu.mjs'
 
 const identity = releaseIdentity('v8.6.0', '1200')
 const bytes = Buffer.from('anonymous release fixture')
@@ -17,13 +17,23 @@ const prop = `id=netproxy\nversion=${identity.version}\nversionCode=${identity.c
 test('正式 tag 与正 int32 构建号决定两个仓库的命名', () => {
   assert.equal(identity.version, 'v8.6.0-1200')
   assert.equal(identity.sourceName, 'NetProxy_v8.6.0_1200.zip')
-  assert.equal(identity.distributionName, 'netproxy-1200-v8.6.0.zip')
+  assert.equal(identity.distributionName, 'netproxy-1200-v8.6.0-1200.zip')
   for (const tag of ['nightly', 'v8.6.0-beta.1', '--help', '', undefined]) {
     assert.throws(() => releaseIdentity(tag, 1200))
   }
   for (const count of [0, -1, 1.5, '01', 'abc', 2147483648]) {
     assert.throws(() => releaseIdentity(identity.tag, count))
   }
+})
+
+test('校验身份以已发布模块包名称为准', () => {
+  assert.deepEqual(publishedIdentity(published), identity)
+  assert.deepEqual(publishedIdentity({ ...published, assets: [{ ...source, name: 'NetProxy_v8.6.0_1198.zip' }] }),
+    releaseIdentity('v8.6.0', '1198'))
+  for (const release of [undefined, { ...published, tag_name: 'v8.5.1' },
+    { ...published, assets: [] }, { ...published, assets: [source, { ...source, name: 'debug.zip' }] },
+    { ...published, assets: [{ ...source, name: 'netproxy-1200-v8.6.0-1200.zip' }] },
+  ]) assert.throws(() => publishedIdentity(release))
 })
 
 test('源 Release 必须已正式发布，包名和摘要都有效', () => {
@@ -71,7 +81,10 @@ test('独立重试下载既有源包、不构建、不改已发布目标', async
     },
     execute: (command, args) => {
       commands.push([command, args])
-      if (command === 'git') return args[0] === 'rev-list' ? identity.count : 'a'.repeat(40)
+      if (command === 'git') {
+        assert.deepEqual(args, ['rev-list', '-n', '1', identity.tag])
+        return 'a'.repeat(40)
+      }
       if (command === 'gh') {
         assert.deepEqual(args, ['release', 'download', identity.tag, '--repo', sourceRepository,
           '--pattern', source.name, '--dir', directory])
@@ -86,7 +99,7 @@ test('独立重试下载既有源包、不构建、不改已发布目标', async
   assert.deepEqual(reads, [[sourceRepository, identity.tag, 'source-fixture'],
     [distributionRepository, identity.tag, 'distribution-fixture']])
   assert.match(readFileSync(result.notes, 'utf8'), /源码提交/)
-  assert.equal(commands.length, 4)
+  assert.equal(commands.length, 3)
 })
 
 test('下载内容被替换时停止，不能继续分发', async (t) => {
@@ -96,7 +109,7 @@ test('下载内容被替换时停止，不能继续分发', async (t) => {
     env: {},
     readRelease: async (repository) => repository === sourceRepository ? published : undefined,
     execute: (command) => {
-      if (command === 'git') return identity.count
+      if (command === 'git') return 'a'.repeat(40)
       writeFileSync(join(directory, source.name), 'different')
       return ''
     },
@@ -111,7 +124,7 @@ test('正式发布先预检再发布，独立重试不构建，nightly 不分发
   assert.match(main, /needs: release\s+uses: \.\/\.github\/workflows\/publish-kernelsu.yml/)
   assert.match(main, /主仓库.*已发布，KernelSU 分发失败/)
   assert.match(retry, /default: true/)
-  assert.match(retry, /ref: \$\{\{ inputs.tag }}/)
+  assert.match(retry, /ref: \$\{\{ github.event.repository.default_branch }}/)
   assert.doesNotMatch(retry, /build-module|softprops|telegram|git push/)
   assert.doesNotMatch(nightly, /uses:.*publish-kernelsu|module-release@/)
   const pin = 'ca1187c92135b3c31e48d37e008d61153120a08b'

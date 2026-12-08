@@ -12,10 +12,12 @@ export function releaseIdentity(tag, count) {
   if (!/^[1-9]\d*$/.test(String(count)) || Number(count) > 2147483647) {
     throw new Error('构建号必须是有效的正 int32')
   }
+  const version = `${tag}-${count}`
   return {
-    tag, count: String(count), version: `${tag}-${count}`,
+    tag, count: String(count), version,
     sourceName: `NetProxy_${tag}_${count}.zip`,
-    distributionName: `netproxy-${count}-${tag}.zip`,
+    // 官方 module-release 用 module.prop 的 id、versionCode、version 拼资源名
+    distributionName: `netproxy-${count}-${version}.zip`,
   }
 }
 
@@ -36,6 +38,15 @@ export function sourceAsset(release, identity) {
   }
   assetDigest(zips[0])
   return zips[0]
+}
+
+export function publishedIdentity(release) {
+  const zips = (release?.assets ?? []).filter((asset) => /\.zip$/i.test(asset.name))
+  const match = /^NetProxy_(v\d+\.\d+\.\d+)_([1-9]\d{0,9})\.zip$/.exec(zips.length === 1 ? zips[0].name : '')
+  if (!match || match[1] !== release.tag_name) {
+    throw new Error('已发布模块包的名称无法确定版本与构建号')
+  }
+  return releaseIdentity(match[1], match[2])
 }
 
 export function verifyExisting(release, identity, source) {
@@ -79,8 +90,9 @@ async function release(repository, tag, token) {
 }
 
 export async function prepare(tag, directory, { readRelease = release, execute = run, env = process.env } = {}) {
-  const identity = releaseIdentity(tag, execute('git', ['rev-list', '--count', 'HEAD']))
+  // 身份取自主仓库已发布的模块包名，与检出方式无关
   const source = await readRelease(sourceRepository, tag, env.GH_TOKEN)
+  const identity = publishedIdentity(source)
   const asset = sourceAsset(source, identity)
   const target = await readRelease(distributionRepository, tag, env.DIST_REPO_TOKEN)
   const alreadyPublished = verifyExisting(target, identity, asset)
@@ -91,7 +103,7 @@ export async function prepare(tag, directory, { readRelease = release, execute =
     throw new Error('下载的模块包与 GitHub 源资源摘要不一致')
   }
   verifyPackage(execute('7z', ['x', '-so', zip, 'module.prop']), identity)
-  const commit = execute('git', ['rev-parse', 'HEAD'])
+  const commit = execute('git', ['rev-list', '-n', '1', tag])
   if (!/^[a-f0-9]{40}$/.test(commit)) throw new Error('无法确认源码提交')
   const notes = resolve(directory, 'release-notes.md')
   writeFileSync(notes, `${source.body || ''}\n\n[源码提交](https://github.com/${sourceRepository}/commit/${commit})\n\nSHA-256: \`${assetDigest(asset)}\`\n`)
@@ -111,8 +123,10 @@ async function main() {
     return
   }
   if (operation === 'verify') {
-    const identity = releaseIdentity(tag, run('git', ['rev-list', '--count', 'HEAD']))
-    const source = sourceAsset(await release(sourceRepository, tag, process.env.GH_TOKEN), identity)
+    // 以已发布产物反推身份：校验只看主仓库实际发布了什么，不受本地提交数影响
+    const sourceRelease = await release(sourceRepository, tag, process.env.GH_TOKEN)
+    const identity = publishedIdentity(sourceRelease)
+    const source = sourceAsset(sourceRelease, identity)
     if (!verifyExisting(await release(distributionRepository, tag, process.env.DIST_REPO_TOKEN), identity, source)) {
       throw new Error('分发仓库未完成正式发布')
     }
