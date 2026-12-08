@@ -54,7 +54,7 @@ func configSection(target string) string {
 	if section, found := strings.CutPrefix(target, "module/"); found && (section == "wifi" || section == "auto_start") {
 		return section
 	}
-	if section, found := strings.CutPrefix(target, "inbound/"); found && (section == "backend" || section == "root_policy" || section == "app" || section == "ebpf" || section == "tun") {
+	if section, found := strings.CutPrefix(target, "inbound/"); found && (section == "backend" || section == "root_policy" || section == "app" || section == "ebpf") {
 		return section
 	}
 	section, hasPrefix := strings.CutPrefix(target, "singbox/")
@@ -71,7 +71,7 @@ func ListConfigs(options Options) ([]ConfigDocument, error) {
 	}
 	result := make([]ConfigDocument, 0)
 	result = append(result, ConfigDocument{ID: "inbound", Filename: "inbound.json", Category: "inbound", Editable: true})
-	for _, section := range []string{"backend", "root_policy", "app", "ebpf", "tun"} {
+	for _, section := range []string{"backend", "root_policy", "app", "ebpf"} {
 		result = append(result, ConfigDocument{ID: "inbound/" + section, Filename: section, Category: "inbound", Editable: true, Section: section})
 	}
 	if _, err := os.Stat(paths.SingBoxConfig(options.SingBoxDir)); err == nil {
@@ -491,7 +491,7 @@ func confirmedConfigBackend(ctx context.Context, options Options) (string, error
 		return "", err
 	}
 	if state.State != "ready" || state.PID <= 0 || state.CoreStartedAtMillis <= 0 ||
-		(state.ActiveBackend != "ebpf" && state.ActiveBackend != "tun") ||
+		state.ActiveBackend != "ebpf" ||
 		configFindProcess(options.SingBoxPath, int(state.PID)) != int(state.PID) {
 		return "", errors.New("无法确认旧 sing-box 实例，拒绝修复运行中的入站配置")
 	}
@@ -592,79 +592,11 @@ func validateManagedConfig(options Options, config inbound.Config) error {
 		}
 	}
 	for _, entry := range configured {
-		if entry.Type == "ebpf" || entry.Type == "tun" || entry.Tag == inbound.Tag {
-			return &inbound.ValidationError{Diagnostics: []inbound.Diagnostic{{Level: "error", Code: "inbound.static_conflict", Field: "inbounds", Message: "主配置不能重复定义受管 eBPF/TUN 入站或占用 netproxy-in 标签"}}}
-		}
-	}
-	if config.Backend != "tun" {
-		return nil
-	}
-	var route struct {
-		AutoDetectInterface bool          `json:"auto_detect_interface"`
-		DefaultInterface    string        `json:"default_interface"`
-		DefaultMark         option.FwMark `json:"default_mark"`
-	}
-	if raw, exists := object["route"]; exists {
-		if err := json.Unmarshal(raw, &route); err != nil {
-			return err
-		}
-	}
-	if !route.AutoDetectInterface && route.DefaultInterface == "" {
-		return &inbound.ValidationError{Diagnostics: []inbound.Diagnostic{{Level: "error", Code: "tun.interface_required", Field: "route", Message: "TUN 需要 route.auto_detect_interface 或 route.default_interface 防止出口回环"}}}
-	}
-	if route.DefaultMark != 0 {
-		return tunRoutingMarkConflict("route.default_mark")
-	}
-	for _, key := range []string{"outbounds", "endpoints", "http_clients"} {
-		if raw, exists := object[key]; exists {
-			var entries []jsontext.Value
-			if err := json.Unmarshal(raw, &entries); err != nil {
-				return err
-			}
-			for _, entry := range entries {
-				if err := validateTUNDialerMark(entry, key+".routing_mark"); err != nil {
-					return err
-				}
-			}
-		}
-	}
-	if raw, exists := object["dns"]; exists {
-		var dns struct {
-			Servers []jsontext.Value `json:"servers"`
-		}
-		if err := json.Unmarshal(raw, &dns); err != nil {
-			return err
-		}
-		for _, entry := range dns.Servers {
-			if err := validateTUNDialerMark(entry, "dns.servers.routing_mark"); err != nil {
-				return err
-			}
-		}
-	}
-	if raw, exists := object["ntp"]; exists {
-		if err := validateTUNDialerMark(raw, "ntp.routing_mark"); err != nil {
-			return err
+		if entry.Type == "ebpf" || entry.Tag == inbound.Tag {
+			return &inbound.ValidationError{Diagnostics: []inbound.Diagnostic{{Level: "error", Code: "inbound.static_conflict", Field: "inbounds", Message: "主配置不能重复定义受管 eBPF 入站或占用 netproxy-in 标签"}}}
 		}
 	}
 	return nil
-}
-
-func validateTUNDialerMark(content []byte, field string) error {
-	var dialer struct {
-		RoutingMark option.FwMark `json:"routing_mark"`
-	}
-	if err := json.Unmarshal(content, &dialer); err != nil {
-		return err
-	}
-	if dialer.RoutingMark != 0 {
-		return tunRoutingMarkConflict(field)
-	}
-	return nil
-}
-
-func tunRoutingMarkConflict(field string) error {
-	// 上游在首次拨号才执行冲突检查，check 通过不能证明此组合可运行。
-	return &inbound.ValidationError{Diagnostics: []inbound.Diagnostic{{Level: "error", Code: "tun.routing_mark_conflict", Field: field, Message: "TUN auto_redirect 不能与 default_mark 或 routing_mark 同时使用"}}}
 }
 
 // validateSingBoxTree 在临时配置树中检查候选静态配置，避免直接覆盖用户正在使用的文件。
@@ -723,7 +655,7 @@ func ResolveConfig(options Options, target string) (string, error) {
 	switch target {
 	case "module", "module/wifi", "module/auto_start":
 		return options.ModuleConfig, nil
-	case "inbound", "inbound/backend", "inbound/root_policy", "inbound/app", "inbound/ebpf", "inbound/tun":
+	case "inbound", "inbound/backend", "inbound/root_policy", "inbound/app", "inbound/ebpf":
 		return options.InboundConfig, nil
 	case "singbox/config.json":
 		return paths.SingBoxConfig(options.SingBoxDir), nil

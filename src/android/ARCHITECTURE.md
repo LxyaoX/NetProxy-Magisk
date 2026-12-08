@@ -56,7 +56,7 @@ feature/<name>/
 - 代理页通过 `/policy-groups?source=config` 读取持久成员，通过运行态快照与 `groups` 事件确认当前核心信息。事件的 `config_revision` 变化才触发配置刷新；单纯的选择或延迟变化不重读配置。服务停止时可浏览配置成员和默认值，但不能切换或测速。策略组编辑使用同一份原生 `config.json`。
 - 资源页管理本地节点、文件导入和 URL 订阅，不保存代理选择。仪表盘只提供代理页入口，不再推断单一活动节点。
 
-- `feature/inbound` 管理入站后端、独立 `root_policy` 三态和原生 eBPF/TUN 表单，复用 `ConfigRepository` 的 HTTP 内容提交与分区 revision。唯一事实源为 `config/inbound/inbound.json`，表单更新只替换所拥有的原生字段并保留其余字段；冲突必须重新加载。Root 选择即时提交自己的分区，复用后端标量保存流程并先提交已确认原生草稿；不在应用列表创建 Root 条目，也不扩展应用名单格式。完整 JSON 编辑位于入站页右上角菜单。
+- `feature/inbound` 管理固定 eBPF 后端、独立 `root_policy` 三态和原生 eBPF 表单，复用 `ConfigRepository` 的 HTTP 内容提交与分区 revision。唯一事实源为 `config/inbound/inbound.json`，表单更新只替换所拥有的原生字段并保留其余字段；冲突必须重新加载。Root 选择即时提交自己的分区，复用后端标量保存流程并先提交已确认原生草稿；不在应用列表创建 Root 条目，也不扩展应用名单格式。完整 JSON 编辑位于入站页右上角菜单。
 - `SettingsViewModel` 管理模块开关与独立「网络匹配」页的 Wi-Fi 策略；通过 `ConfigRepository` 与 kotlinx.serialization 类型模型读取 `config/module.json` 的 `module/wifi`、`module/auto_start` 分区，各自持有独立 revision，只提交所拥有的分区，不读后合并整份旧快照。两个保存任务独立维护在途状态，写入阶段不重新读取配置。入站页只依赖 `InboundViewModel`，分应用入口位于入站页。分应用通过 `ConfigRepository` 保存带 revision 的 `inbound/app` 分区，Go 负责应用与回滚；`AppsViewModel` 合并全部模式、开关与名单编辑，仅在离页或进入后台提交，不设闲置计时器。应用条目不保存勾选状态，统一读取当前名单；搜索匹配结果与勾选独立，只有关键词、过滤条件和应用清单变化时重新计算。默认列表与搜索列表复用选中优先和反序的显示排序，勾选只更新名单与排序投影；搜索重排保持视口位置，不跟随已选条目上移。搜索使用官方 GlassSearchOverlay，模式设置不进入搜索浮层；普通列表与搜索列表分别持有滚动状态，模型筛选沿用查询代际隔离。
 - 模块 JSON 分区读取允许字段省略，沿用类型模型的构造默认值；写入始终包含默认字段，不能把全默认分区编码为 `{}`。模块内容复用现有 kotlinx.serialization 并单独拒绝未知字段；布尔字段在类型解码前检查 JSON primitive 类型，避免引号布尔值被宽容解码，不改变 CLI 响应的未知字段兼容策略。
 - 应用代理默认关闭，读取时以持久配置为准；模式选择保持在普通页面顶部，搜索由顶栏按钮打开官方 GlassSearchOverlay，搜索层不复制模式设置。刷新图标缓存不重建条目的图标状态，新图加载成功才替换已展示图，重新进入列表时直接使用图标键匹配的缓存。

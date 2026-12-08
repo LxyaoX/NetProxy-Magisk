@@ -23,13 +23,8 @@ internal fun editorSchema(root: JsonObject, documentId: String): JsonObject {
                     put("type", "object")
                     put("properties", buildJsonObject {
                         put("tag", buildJsonObject { put("const", "netproxy-in") })
-                        if (type == "tun") {
-                            put("auto_route", buildJsonObject { put("const", true) })
-                            put("auto_redirect", buildJsonObject { put("const", true) })
-                        }
                     })
-                    put("required", JsonArray((if (type == "tun") listOf("type", "tag", "auto_route", "auto_redirect", "address")
-                        else listOf("type", "tag")).map(::JsonPrimitive)))
+                    put("required", JsonArray(listOf("type", "tag").map(::JsonPrimitive)))
                 }
             )))
         }
@@ -37,7 +32,7 @@ internal fun editorSchema(root: JsonObject, documentId: String): JsonObject {
     val properties = buildJsonObject {
         put("backend", buildJsonObject {
             put("type", "string")
-            put("enum", JsonArray(listOf("ebpf", "tun").map(::JsonPrimitive)))
+            put("enum", JsonArray(listOf("ebpf").map(::JsonPrimitive)))
         })
         put("root_policy", buildJsonObject {
             put("type", "string")
@@ -63,7 +58,6 @@ internal fun editorSchema(root: JsonObject, documentId: String): JsonObject {
             put("additionalProperties", false)
         })
         put("ebpf", nativeReference("ebpf"))
-        put("tun", nativeReference("tun"))
     }
     val fields = if (documentId == "inbound") properties.keys.toList() else listOf(documentId.substringAfter('/'))
     require(fields.all { it in properties })

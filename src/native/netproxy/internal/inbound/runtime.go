@@ -27,51 +27,34 @@ func (c Config) WithDNSBypass(bypass bool) (Config, error) {
 	if !bypass {
 		return c, nil
 	}
-	var err error
-	if c.Backend == "ebpf" {
-		native, nativeErr := c.EBPFOptions()
-		if nativeErr != nil {
-			return c, nativeErr
-		}
-		local, shared := native.EffectiveEnablement()
-		if local {
-			native.Local.DNSMode = "off"
-		}
-		if shared {
-			native.Shared.DNSMode = "off"
-		}
-		c.EBPF, err = marshalNative(ebpfInbound{Type: "ebpf", Tag: Tag, EBPFInboundOptions: native})
-	} else {
-		native, nativeErr := c.TUNOptions()
-		if nativeErr != nil {
-			return c, nativeErr
-		}
-		native.DNSMode = "disabled"
-		c.TUN, err = marshalNative(tunInbound{Type: "tun", Tag: Tag, TunInboundOptions: native})
+	native, err := c.EBPFOptions()
+	if err != nil {
+		return c, err
 	}
+	local, shared := native.EffectiveEnablement()
+	if local {
+		native.Local.DNSMode = "off"
+	}
+	if shared {
+		native.Shared.DNSMode = "off"
+	}
+	c.EBPF, err = marshalNative(ebpfInbound{Type: "ebpf", Tag: Tag, EBPFInboundOptions: native})
 	return c, err
 }
 
 func (c Config) DNSState() (string, error) {
-	if c.Backend == "ebpf" {
-		native, err := c.EBPFOptions()
-		if err != nil {
-			return "", err
-		}
-		local, shared := native.EffectiveEnablement()
-		if !local {
-			native.Local.DNSMode = ""
-		}
-		if !shared {
-			native.Shared.DNSMode = ""
-		}
-		return fmt.Sprintf("ebpf:%t:%s:%t:%s", local, native.Local.DNSMode, shared, native.Shared.DNSMode), nil
-	}
-	native, err := c.TUNOptions()
+	native, err := c.EBPFOptions()
 	if err != nil {
 		return "", err
 	}
-	return "tun:" + native.DNSMode, nil
+	local, shared := native.EffectiveEnablement()
+	if !local {
+		native.Local.DNSMode = ""
+	}
+	if !shared {
+		native.Shared.DNSMode = ""
+	}
+	return fmt.Sprintf("ebpf:%t:%s:%t:%s", local, native.Local.DNSMode, shared, native.Shared.DNSMode), nil
 }
 
 func RuntimeDNSState(content []byte) (string, error) {
@@ -92,7 +75,7 @@ func RuntimeDNSState(content []byte) (string, error) {
 		if identity.Tag != Tag {
 			continue
 		}
-		if managed != nil || (identity.Type != "ebpf" && identity.Type != "tun") {
+		if managed != nil || identity.Type != "ebpf" {
 			return "", fmt.Errorf("受管运行时入站无效")
 		}
 		managed, backend = entry, identity.Type
@@ -100,7 +83,7 @@ func RuntimeDNSState(content []byte) (string, error) {
 	if managed == nil {
 		return "", fmt.Errorf("运行时配置缺少受管入站")
 	}
-	c := Config{Backend: backend, EBPF: managed, TUN: managed}
+	c := Config{Backend: backend, EBPF: managed}
 	return c.DNSState()
 }
 
@@ -124,7 +107,7 @@ func (c Config) BuildWithResolver(resolve PackageUIDResolver) (BuildResult, erro
 	if err := c.validateOuter(); err != nil {
 		return BuildResult{}, err
 	}
-	if err := c.validateSection(c.Backend); err != nil {
+	if err := c.validateSection("ebpf"); err != nil {
 		return BuildResult{}, err
 	}
 	var content []byte
@@ -162,33 +145,6 @@ func (c Config) BuildWithResolver(resolve PackageUIDResolver) (BuildResult, erro
 		if err == nil {
 			content, err = marshalNative(ebpfInbound{Type: "ebpf", Tag: Tag, EBPFInboundOptions: native})
 		}
-	case "tun":
-		native, nativeErr := c.TUNOptions()
-		if nativeErr != nil {
-			return BuildResult{}, nativeErr
-		}
-		if c.App.Enabled {
-			resolution, err = c.resolveApplications(resolve)
-			if err != nil {
-				return BuildResult{}, err
-			}
-			if c.App.Mode == "whitelist" {
-				native.IncludeUID = append(native.IncludeUID, resolution.UIDs...)
-				if len(native.IncludeUID)+len(native.IncludeUIDRange) == 0 {
-					native.ExcludeUIDRange = []string{"0:4294967294"}
-				}
-			} else {
-				native.ExcludeUID = append(native.ExcludeUID, resolution.UIDs...)
-			}
-		}
-		if err := c.applyRootPolicy(&native.IncludeUID, native.IncludeUIDRange, &native.ExcludeUID, &native.ExcludeUIDRange,
-			len(native.IncludePackage) > 0); err != nil {
-			return BuildResult{}, err
-		}
-		native, err = normalizeTUN(native)
-		if err == nil {
-			content, err = marshalNative(tunInbound{Type: "tun", Tag: Tag, TunInboundOptions: native})
-		}
 	}
 	if err != nil {
 		return BuildResult{}, err
@@ -223,7 +179,7 @@ func (c Config) EffectiveContent() ([]byte, error) {
 	if err := c.validateOuter(); err != nil {
 		return nil, err
 	}
-	if err := c.validateSection(c.Backend); err != nil {
+	if err := c.validateSection("ebpf"); err != nil {
 		return nil, err
 	}
 	app := c.App
@@ -246,20 +202,6 @@ func (c Config) EffectiveContent() ([]byte, error) {
 		native, err = normalizeEBPF(native)
 		if err == nil {
 			content, err = marshalNative(ebpfInbound{Type: "ebpf", Tag: Tag, EBPFInboundOptions: native})
-		}
-	case "tun":
-		var native option.TunInboundOptions
-		native, err = c.TUNOptions()
-		if err != nil {
-			return nil, err
-		}
-		if err := c.applyRootPolicy(&native.IncludeUID, native.IncludeUIDRange, &native.ExcludeUID, &native.ExcludeUIDRange,
-			len(native.IncludePackage) > 0); err != nil {
-			return nil, err
-		}
-		native, err = normalizeTUN(native)
-		if err == nil {
-			content, err = marshalNative(tunInbound{Type: "tun", Tag: Tag, TunInboundOptions: native})
 		}
 	}
 	if err != nil {

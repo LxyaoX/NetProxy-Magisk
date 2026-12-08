@@ -7,7 +7,6 @@ import com.fanjv.netproxy.core.api.ModuleApiException
 import com.fanjv.netproxy.core.ui.userMessage
 import com.fanjv.netproxy.feature.settings.data.ConfigRepository
 import com.fanjv.netproxy.feature.inbound.data.InboundRepository
-import com.fanjv.netproxy.feature.inbound.data.InboundSwitchConfirmationRequired
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -120,7 +119,6 @@ internal class SingBoxConfigViewModel(
         id: String,
         content: String,
         expectedRevision: String,
-        confirmBackendSwitch: Boolean = false,
         onComplete: (SingBoxDocumentSaveResult) -> Unit = {}
     ) {
         val request = ++documentRequest
@@ -134,14 +132,7 @@ internal class SingBoxConfigViewModel(
                     val state = _state.value
                     check(state.activeDocumentId == id && expectedRevision.isNotEmpty())
                     if (id == "inbound" || id.startsWith("inbound/")) {
-                        if (!confirmBackendSwitch && inboundRepository.requiresSwitchConfirmation(id, content)) {
-                            ensureActive()
-                            if (request == documentRequest) {
-                                onComplete(SingBoxDocumentSaveResult(success = false, confirmationRequired = true))
-                            }
-                            return@launch
-                        }
-                        inboundRepository.apply(id, content, expectedRevision, confirmBackendSwitch).revision
+                        inboundRepository.apply(id, content, expectedRevision).revision
                     } else repository.apply(id, content, expectedRevision)
                 }
             }
@@ -161,10 +152,6 @@ internal class SingBoxConfigViewModel(
                 }
                 .onFailure { error ->
                     if (error is CancellationException) throw error
-                    if (error is InboundSwitchConfirmationRequired) {
-                        onComplete(SingBoxDocumentSaveResult(success = false, confirmationRequired = true))
-                        return@onFailure
-                    }
                     onComplete(
                         SingBoxDocumentSaveResult(
                             success = false,

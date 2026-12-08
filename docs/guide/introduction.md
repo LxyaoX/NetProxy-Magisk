@@ -4,7 +4,7 @@ description: NetProxy 的透明代理、节点与订阅、分应用代理、共�
 
 # 项目介绍
 
-NetProxy 是面向 Android Root 设备的 sing-box 透明代理模块。它支持 eBPF 与 TUN 入站，提供 Android 管理器、终端式模块 WebUI 和 CLI，用于管理节点、订阅、分应用代理、Wi-Fi 策略与运行状态。
+NetProxy 是面向 Android Root 设备的 sing-box 透明代理模块。它提供 eBPF 透明代理入站，并提供 Android 管理器、终端式模块 WebUI 和 CLI，用于管理节点、订阅、分应用代理、Wi-Fi 策略与运行状态。
 
 ## 适用环境
 
@@ -12,7 +12,7 @@ NetProxy 是面向 Android Root 设备的 sing-box 透明代理模块。它支�
 - Magisk、KernelSU 或 APatch
 - 满足所选入站要求的内核与网络能力
 
-全新安装默认使用 [TUN + auto_redirect](/config/tun) 接管本机流量，也可在入站设置中切换为 eBPF。TUN 需要设备支持相应路由、iptables/ip6tables 与 NFQUEUE 能力。eBPF 的要求因数据平面而异，可通过 [eBPF 能力探测](/config/ebpf#能力探测)检查。各入站的要求与切换行为见[入站配置](/config/inbound)。
+全新安装默认使用 eBPF 接管本机流量。eBPF 的要求因数据平面而异，可通过 [eBPF 能力探测](/config/ebpf#能力探测)检查。各入站的要求与切换行为见[入站配置](/config/inbound)。
 
 ## 能做什么
 

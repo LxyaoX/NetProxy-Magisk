@@ -25,7 +25,6 @@ import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.CopyOnWriteArrayList
@@ -33,7 +32,6 @@ import java.util.concurrent.CopyOnWriteArrayList
 class InboundViewModelTest {
     @get:Rule val folder = TemporaryFolder()
     private val calls = CopyOnWriteArrayList<ApiTestRequest>()
-    private var backend = "ebpf"
     private var rootPolicy = "default"
     private var running = true
     private var failure: String? = null
@@ -43,9 +41,7 @@ class InboundViewModelTest {
     private var diagnosticFailure: String? = null
     private var onApply: () -> Unit = {}
     private var activeConfirmed = true
-    private var actualBackendOverride: String? = null
     private var ebpf = """{"type":"ebpf","tag":"netproxy-in","local":{"enabled":true,"dns_mode":"respect_policy","bypass_port":[853]},"shared":{"enabled":false},"udp_timeout":"3m"}"""
-    private var tun = """{"type":"tun","tag":"netproxy-in","address":["172.19.0.1/30"],"auto_route":true,"auto_redirect":true,"exclude_interface":["old"],"route_address_set":["untouched"],"multi_queue":true}"""
     private var revision = 1
     private val partitionWrites = mutableMapOf<String, Int>()
     private fun configRevision(target: String) = "$target-$revision-${partitionWrites[target] ?: 0}"
@@ -61,7 +57,7 @@ class InboundViewModelTest {
             when {
                 args.path == "/service" -> {
                     if (statusFailure != null) throw ModuleApiException(statusFailure!!, "status failed")
-                    output("""{"state":"${if (running) "ready" else "stopped"}","configured_backend":"$backend","active_backend":${if (running && activeConfirmed) "\"${actualBackendOverride ?: backend}\"" else "null"}}""")
+                    output("""{"state":"${if (running) "ready" else "stopped"}","configured_backend":"ebpf","active_backend":${if (running && activeConfirmed) "\"ebpf\"" else "null"}}""")
                 }
                 args.path == "/service/restart" -> {
                     if (restartFailure != null) throw ModuleApiException(restartFailure!!, "restart failed")
@@ -83,10 +79,9 @@ class InboundViewModelTest {
                     }
                     if (readFailure != null && args.target.startsWith("inbound/")) throw ModuleApiException(readFailure!!, "read failed")
                     val content = when (args.target) {
-                        "inbound/backend" -> """{"backend":"$backend"}"""
+                        "inbound/backend" -> """{"backend":"ebpf"}"""
                         "inbound/root_policy" -> """{"root_policy":"$rootPolicy"}"""
                         "inbound/ebpf" -> """{"ebpf":$ebpf}"""
-                        "inbound/tun" -> """{"tun":$tun}"""
                         "singbox/config.json" -> """{"route":{"rule_set":[{"tag":"private"}]}}"""
                         else -> error("非预期配置目标")
                     }
@@ -98,10 +93,9 @@ class InboundViewModelTest {
                     else {
                         val content = kotlinx.serialization.json.Json.parseToJsonElement(args.text("content")) as JsonObject
                         when (args.target) {
-                            "inbound/backend" -> backend = (content.getValue("backend") as JsonPrimitive).content
                             "inbound/root_policy" -> rootPolicy = (content.getValue("root_policy") as JsonPrimitive).content
                             "inbound/ebpf" -> ebpf = content.getValue("ebpf").toString()
-                            "inbound/tun" -> tun = content.getValue("tun").toString()
+                            else -> error("非预期写入目标")
                         }
                         partitionWrites[args.target] = (partitionWrites[args.target] ?: 0) + 1
                         output("""{"revision":"${configRevision(args.target)}"}""")
@@ -126,7 +120,6 @@ class InboundViewModelTest {
         val vm = viewModel(this)
         vm.refresh(); vm.loaded()
         val original = vm.state.value.native
-        val originalTun = tun
         val savedRevision = configRevision("inbound/ebpf")
         calls.clear()
         vm.setEbpfDataPlane("local", "socket_assign")
@@ -141,9 +134,7 @@ class InboundViewModelTest {
         assertEquals("packet_rewrite", saved.objectAt("shared").textAt("data_plane"))
         assertEquals(JsonPrimitive(true), saved.objectAt("shared")["default_interface"])
         assertEquals(original.objectAt("shared")["enabled"], saved.objectAt("shared")["enabled"])
-        assertEquals(originalTun, tun)
         assertEquals("default", rootPolicy)
-        assertEquals("ebpf", backend)
         val write = calls.single { it.method == "PUT" }
         assertEquals("inbound/ebpf", write.target)
         assertEquals(savedRevision, write.text("revision"))
@@ -165,7 +156,7 @@ class InboundViewModelTest {
         assertTrue(calls.none { it.method == "PUT" })
     }
 
-    @Test fun rootPolicyCommitsPendingParametersAndKeepsBackend() = runBlocking {
+    @Test fun rootPolicyCommitsPendingParametersAndKeepsNativePartition() = runBlocking {
         val vm = viewModel(this)
         vm.refresh(); vm.loaded()
         assertEquals("default", vm.state.value.snapshot!!.rootPolicy)
@@ -178,10 +169,7 @@ class InboundViewModelTest {
         assertFalse(vm.state.value.hasPendingChanges)
         vm.setRootPolicy("exclude"); vm.idle()
         assertEquals(2, calls.count { it.path == "/config" && it.method == "PUT" })
-        running = false
-        vm.requestBackend("tun"); vm.idle()
-        assertEquals("tun", vm.state.value.backend)
-        assertEquals("exclude", vm.state.value.snapshot!!.rootPolicy)
+        assertTrue(ebpf.contains("5m"))
     }
 
     @Test fun rootPolicyFailureKeepsConfirmedValueAndReviewableCandidate() = runBlocking {
@@ -247,24 +235,6 @@ class InboundViewModelTest {
         assertEquals(1, calls.count { it.path == "/config" && it.method == "PUT" })
     }
 
-    @Test fun confirmedBackendSwitchSurvivesPageDisposalAndReportsFailure() = runBlocking {
-        val pageScope = CoroutineScope(coroutineContext + Job())
-        val errors = mutableListOf<String>()
-        val vm = viewModel(pageScope, saveScope = this, onSaveFailure = errors::add)
-        try {
-            vm.refresh(); vm.loaded()
-            vm.requestBackend("tun")
-            withTimeout(5_000) { vm.state.first { it.pendingBackend == "tun" } }
-            failure = "tun.start_failed"
-            vm.confirmBackendSwitch(); pageScope.cancel()
-            withTimeout(5_000) { vm.state.first { it.requiresReload && !it.isSaving } }
-            assertEquals(listOf("failed"), errors)
-            assertEquals("ebpf", vm.state.value.backend)
-            assertEquals("backend", vm.state.value.draftForReview()!!.partition)
-            assertEquals(1, calls.count { it.path == "/config" && it.method == "PUT" })
-        } finally { pageScope.cancel() }
-    }
-
     @Test fun restartCompletesItsDraftAndConfirmationAfterPageDisposal() = runBlocking {
         val pageScope = CoroutineScope(coroutineContext + Job())
         val vm = viewModel(pageScope, saveScope = this)
@@ -278,21 +248,6 @@ class InboundViewModelTest {
             assertFalse(vm.state.value.requiresReload)
             assertEquals("ready", vm.state.value.snapshot!!.status!!.state)
             assertEquals(1, calls.count { it.path == "/service/restart" })
-        } finally { pageScope.cancel() }
-    }
-
-    @Test fun leavingBeforeBackendConfirmationNeverSwitchesRunningService() = runBlocking {
-        val pageScope = CoroutineScope(coroutineContext + Job())
-        val vm = viewModel(pageScope, saveScope = this)
-        try {
-            vm.refresh(); vm.loaded()
-            vm.setField("udp_timeout", JsonPrimitive("5m"))
-            vm.requestBackend("tun"); pageScope.cancel()
-            withTimeout(5_000) { vm.state.first { !it.isSaving } }
-            assertTrue(ebpf.contains("5m"))
-            assertEquals("ebpf", backend)
-            assertNull(vm.state.value.pendingBackend)
-            assertFalse(calls.any { it.path == "/config" && it.method == "PUT" && it.target == "inbound/backend" })
         } finally { pageScope.cancel() }
     }
 
@@ -329,21 +284,6 @@ class InboundViewModelTest {
         failure = null
         vm.discardAndReload(); vm.loaded()
         assertFalse(vm.state.value.requiresReload)
-    }
-
-    @Test fun backendSwitchFlushesParametersBeforeRequestingConfirmation() = runBlocking {
-        val vm = viewModel(this)
-        vm.refresh(); vm.loaded()
-        vm.setField("udp_timeout", JsonPrimitive("5m"))
-        vm.requestBackend("tun")
-        withTimeout(5_000) { vm.state.first { it.pendingBackend == "tun" } }
-        assertEquals("ebpf", vm.state.value.backend)
-        assertTrue(ebpf.contains("5m"))
-        assertFalse(vm.state.value.hasPendingChanges)
-        vm.confirmBackendSwitch(); vm.idle()
-        assertEquals(listOf("inbound/ebpf", "inbound/backend"),
-            calls.filter { it.path == "/config" && it.method == "PUT" }.map { it.target })
-        assertEquals("tun", vm.state.value.backend)
     }
 
     @Test fun failedFlushPreventsRestartAndRetainsLatestDraft() = runBlocking {
@@ -393,26 +333,22 @@ class InboundViewModelTest {
         assertEquals(2, calls.count { it.path == "/config" && it.method == "PUT" })
     }
 
-    @Test fun diagnosticsInBothBackendsUseReadableContentWithoutChangingService() = runBlocking {
-        for (selected in listOf("ebpf", "tun")) {
-            backend = selected
-            val vm = viewModel(this)
-            vm.refresh()
-            vm.loaded()
-            calls.clear()
-            vm.diagnose()
-            withTimeout(5_000) { vm.state.first { it.diagnostic != null } }
-            assertEquals("结论: eBPF 能力预检通过", vm.state.value.diagnostic)
-            assertEquals(listOf("/diagnostics/ebpf"), calls.map { it.path })
-            assertEquals(selected, vm.state.value.backend)
-            assertFalse(vm.state.value.isDiagnosing)
-            vm.dismissDiagnostic()
-            assertNull(vm.state.value.diagnostic)
-        }
+    @Test fun diagnosticsUseReadableContentWithoutChangingService() = runBlocking {
+        val vm = viewModel(this)
+        vm.refresh()
+        vm.loaded()
+        calls.clear()
+        vm.diagnose()
+        withTimeout(5_000) { vm.state.first { it.diagnostic != null } }
+        assertEquals("结论: eBPF 能力预检通过", vm.state.value.diagnostic)
+        assertEquals(listOf("/diagnostics/ebpf"), calls.map { it.path })
+        assertEquals("ebpf", vm.state.value.backend)
+        assertFalse(vm.state.value.isDiagnosing)
+        vm.dismissDiagnostic()
+        assertNull(vm.state.value.diagnostic)
     }
 
     @Test fun failedDiagnosticsShowTheReadableReportInsteadOfJsonOrGenericError() = runBlocking {
-        backend = "tun"
         diagnosticFailure = "部分必要检查无法确认"
         val vm = viewModel(this)
         vm.diagnose()
@@ -443,7 +379,7 @@ class InboundViewModelTest {
         vm.loaded()
         val original = vm.state.value.snapshot
         choicesGate = CountDownLatch(1)
-        backend = "tun"
+        ebpf = ebpf.replace("3m", "9m")
         vm.refresh()
         withTimeout(5_000) { choicesEntered.await() }
         assertFalse(vm.state.value.isInitialLoading)
@@ -451,7 +387,7 @@ class InboundViewModelTest {
         assertTrue(vm.state.value.editable)
         choicesGate!!.countDown()
         vm.loaded()
-        assertEquals("tun", vm.state.value.backend)
+        assertEquals("9m", vm.state.value.native.textAt("udp_timeout"))
         assertTrue(vm.state.value.editable)
     }
 
@@ -474,7 +410,7 @@ class InboundViewModelTest {
         assertEquals(saved, vm.state.value.snapshot)
     }
 
-    @Test fun applyingKeepsNewDraftVisibleAndConfirmationBlocksBackendEdits() = runBlocking {
+    @Test fun applyingKeepsNewDraftVisibleAndClearsProgress() = runBlocking {
         val vm = viewModel(this)
         vm.refresh()
         vm.loaded()
@@ -492,12 +428,7 @@ class InboundViewModelTest {
         assertNull(vm.state.value.applyingField)
         assertEquals(2, calls.count { it.path == "/config" && it.method == "PUT" })
         assertEquals("hijack", vm.state.value.native.getValue("local").jsonObject.textAt("dns_mode"))
-        vm.requestBackend("tun")
-        withTimeout(5_000) { vm.state.first { it.pendingBackend != null } }
-        assertNull(vm.state.value.applyingField)
         assertTrue(vm.state.value.hasConfiguration)
-        assertFalse(vm.state.value.editable)
-        vm.cancelBackendSwitch()
         assertTrue(vm.state.value.editable)
     }
 
@@ -526,41 +457,6 @@ class InboundViewModelTest {
         assertTrue(vm.state.value.editable)
     }
 
-    @Test fun runningSwitchDoesNotChangeSelectionUntilConfirmed() = runBlocking {
-        val vm = viewModel(this)
-        vm.refresh()
-        vm.loaded()
-        vm.requestBackend("tun")
-        withTimeout(5_000) { vm.state.first { it.pendingBackend == "tun" } }
-        assertEquals("ebpf", vm.state.value.backend)
-        assertFalse(calls.any { it.path == "/config" && it.method == "PUT" })
-        vm.cancelBackendSwitch()
-        assertNull(vm.state.value.pendingBackend)
-        vm.requestBackend("tun")
-        withTimeout(5_000) { vm.state.first { it.pendingBackend == "tun" } }
-        vm.confirmBackendSwitch()
-        vm.idle()
-        assertEquals("tun", vm.state.value.backend)
-        assertEquals("tun", vm.state.value.snapshot!!.status!!.activeBackend)
-    }
-
-    @Test fun failedSwitchRestoresSelectionAndRequiresReload() = runBlocking {
-        val vm = viewModel(this)
-        vm.refresh()
-        vm.loaded()
-        failure = "tun.start_failed"
-        vm.requestBackend("tun")
-        withTimeout(5_000) { vm.state.first { it.pendingBackend != null } }
-        vm.confirmBackendSwitch()
-        vm.idle()
-        assertEquals("ebpf", vm.state.value.backend)
-        assertTrue(vm.state.value.requiresReload)
-        assertFalse(vm.state.value.editable)
-        assertEquals("failed", vm.state.value.error)
-        assertNull(vm.state.value.applyingField)
-        assertEquals(1, calls.count { it.path == "/config" && it.method == "PUT" })
-    }
-
     @Test fun conflictDoesNotOverwriteOrRetryAndReloadUnblocks() = runBlocking {
         val vm = viewModel(this)
         vm.refresh()
@@ -586,33 +482,18 @@ class InboundViewModelTest {
         assertEquals("""[853]""", (native.getValue("local") as JsonObject)["bypass_port"].toString())
     }
 
-    @Test fun stoppedSwitchPreservesStoppedStateAndOnlyChangesBackendPartition() = runBlocking {
-        running = false
-        val vm = viewModel(this)
-        vm.refresh()
-        vm.loaded()
-        val previous = ebpf
-        vm.requestBackend("tun")
-        withTimeout(5_000) { vm.state.first { it.backend == "tun" && !it.isSaving } }
-        assertNull(vm.state.value.pendingBackend)
-        assertEquals("stopped", vm.state.value.snapshot!!.status!!.state)
-        assertNull(vm.state.value.snapshot!!.status!!.activeBackend)
-        assertEquals(previous, ebpf)
-        assertTrue(calls.filter { it.path.startsWith("/service") }.all { it.path == "/service" })
-    }
-
     @Test fun absentActiveBackendIsAnErrorNotSavedSuccess() = runBlocking {
         val vm = viewModel(this)
         vm.refresh()
         vm.loaded()
-        vm.requestBackend("tun")
-        withTimeout(5_000) { vm.state.first { it.pendingBackend != null } }
         activeConfirmed = false
-        vm.confirmBackendSwitch()
+        vm.setField("local.dns_mode", JsonPrimitive("off"))
         vm.idle()
         assertTrue(vm.state.value.requiresReload)
         assertTrue(vm.state.value.error.isNotBlank())
-        assertNull(vm.state.value.snapshot!!.status!!.activeBackend)
+        assertEquals("inbound.not_confirmed", vm.state.value.errorCode)
+        assertNull(vm.state.value.snapshot!!.status)
+        assertNotNull(vm.state.value.draftForReview())
     }
 
     @Test fun fieldDraftCannotBorrowNewRevisionAfterRefresh() = runBlocking {
@@ -630,75 +511,6 @@ class InboundViewModelTest {
         assertEquals("config.conflict", vm.state.value.errorCode)
         assertTrue(ebpf.contains("hijack"))
         assertFalse(ebpf.contains("off"))
-    }
-
-    @Test fun draftForPreviousBackendCannotModifyCurrentBackend() = runBlocking {
-        val vm = viewModel(this)
-        vm.refresh()
-        vm.loaded()
-        val draftRevision = vm.state.value.snapshot!!.partitions.getValue("ebpf").revision
-        backend = "tun"
-        vm.refresh()
-        vm.loaded()
-        vm.setField("local.dns_mode", JsonPrimitive("off"), "ebpf", draftRevision)
-        assertTrue(vm.state.value.requiresReload)
-        assertEquals("config.conflict", vm.state.value.errorCode)
-        assertFalse(calls.any { it.path == "/config" && it.method == "PUT" })
-    }
-
-    @Test fun applyingConfiguredBackendStillConfirmsWhenActualDiffers() = runBlocking {
-        backend = "tun"
-        actualBackendOverride = "ebpf"
-        val vm = viewModel(this)
-        vm.refresh()
-        vm.loaded()
-        vm.requestBackend("tun")
-        withTimeout(5_000) { vm.state.first { it.pendingBackend == "tun" } }
-        assertFalse(calls.any { it.path == "/config" && it.method == "PUT" })
-        actualBackendOverride = null
-        vm.confirmBackendSwitch()
-        vm.idle()
-        assertEquals("tun", vm.state.value.snapshot!!.status!!.activeBackend)
-        assertFalse(vm.state.value.requiresReload)
-    }
-
-    @Test fun failedSwitchWithUnreadableConfigMarksActualUnknownAndKeepsDraftRevision() = runBlocking {
-        val vm = viewModel(this)
-        vm.refresh()
-        vm.loaded()
-        val originalRevision = vm.state.value.snapshot!!.partitions.getValue("backend").revision
-        failure = "tun.start_failed"
-        onApply = { running = false; readFailure = "config.read_failed" }
-        vm.requestBackend("tun")
-        withTimeout(5_000) { vm.state.first { it.pendingBackend != null } }
-        vm.confirmBackendSwitch()
-        vm.idle()
-
-        assertNull(vm.state.value.snapshot!!.status)
-        assertFalse(vm.state.value.editable)
-        assertTrue(vm.state.value.requiresReload)
-        assertEquals("tun.start_failed", vm.state.value.errorCode)
-        val draft = vm.state.value.draftForReview()!!
-        assertEquals("backend", draft.partition)
-        assertEquals(originalRevision, draft.snapshot.revision)
-        assertEquals("tun", kotlinx.serialization.json.Json.parseToJsonElement(draft.snapshot.content).jsonObject.textAt("backend"))
-
-        vm.refresh()
-        vm.loaded()
-        assertNull(vm.state.value.snapshot!!.status)
-        assertEquals(draft, vm.state.value.failedDraft)
-        assertEquals(1, calls.count { it.path == "/config" && it.method == "PUT" })
-
-        readFailure = null
-        revision++
-        vm.discardAndReload()
-        vm.loaded()
-        assertEquals("stopped", vm.state.value.snapshot!!.status!!.state)
-        assertNull(vm.state.value.snapshot!!.status!!.activeBackend)
-        assertFalse(vm.state.value.requiresReload)
-        assertNull(vm.state.value.failedDraft)
-        assertNotEquals(originalRevision, vm.state.value.snapshot!!.partitions.getValue("backend").revision)
-        assertEquals(1, calls.count { it.path == "/config" && it.method == "PUT" })
     }
 
     @Test fun failedFieldSaveWithUnreadableStatusKeepsCandidateUntilExplicitDiscard() = runBlocking {
@@ -730,33 +542,6 @@ class InboundViewModelTest {
         assertEquals(1, calls.count { it.path == "/config" && it.method == "PUT" })
     }
 
-    @Test fun successfulNativeWriteWithoutStatusConfirmationIsNotUiSuccess() = runBlocking {
-        val vm = viewModel(this)
-        vm.refresh()
-        vm.loaded()
-        vm.requestBackend("tun")
-        withTimeout(5_000) { vm.state.first { it.pendingBackend != null } }
-        onApply = { statusFailure = "service.status_failed" }
-        vm.confirmBackendSwitch()
-        vm.idle()
-
-        assertEquals("tun", backend)
-        assertEquals("ebpf", vm.state.value.backend)
-        assertNull(vm.state.value.snapshot!!.status)
-        assertEquals("service.status_failed", vm.state.value.errorCode)
-        assertTrue(vm.state.value.requiresReload)
-        assertNotNull(vm.state.value.failedDraft)
-        assertFalse(vm.state.value.editable)
-
-        statusFailure = null
-        vm.discardAndReload()
-        vm.loaded()
-        assertEquals("tun", vm.state.value.backend)
-        assertEquals("tun", vm.state.value.snapshot!!.status!!.activeBackend)
-        assertNull(vm.state.value.failedDraft)
-        assertEquals(1, calls.count { it.path == "/config" && it.method == "PUT" })
-    }
-
     @Test fun manualRefreshFailureDoesNotReuseReadySnapshot() = runBlocking {
         val vm = viewModel(this)
         vm.refresh()
@@ -768,20 +553,6 @@ class InboundViewModelTest {
         assertNull(vm.state.value.snapshot!!.status)
         assertTrue(vm.state.value.requiresReload)
         assertFalse(vm.state.value.editable)
-        assertFalse(calls.any { it.path == "/config" && it.method == "PUT" })
-    }
-
-    @Test fun backendStatusReadFailureMarksActualUnknownBeforeAnyWrite() = runBlocking {
-        val vm = viewModel(this)
-        vm.refresh()
-        vm.loaded()
-        statusFailure = "service.status_failed"
-        vm.requestBackend("tun")
-        vm.idle()
-        assertNull(vm.state.value.snapshot!!.status)
-        assertTrue(vm.state.value.requiresReload)
-        assertFalse(vm.state.value.editable)
-        assertNull(vm.state.value.pendingBackend)
         assertFalse(calls.any { it.path == "/config" && it.method == "PUT" })
     }
 
@@ -800,28 +571,22 @@ class InboundViewModelTest {
         assertEquals(1, calls.count { it.path == "/service/restart" })
     }
 
-    @Test fun tunInterfaceAndRuleSetEditsWriteWholeArrayTokensAndPreserveOtherFields() = runBlocking {
-        backend = "tun"
+    @Test fun arrayTokenEditsPreserveOtherFieldsAndWriteWholeList() = runBlocking {
         running = false
         val vm = viewModel(this)
         vm.refresh()
         vm.loaded()
-        val interfaces = InboundListInput(listOf("ap,0", "usb0")).withSelection("manual0", true).entries()
-        onApply = { assertEquals("tun", vm.state.value.applyingField) }
-        vm.setFilter("include_interface", "exclude_interface", "include", interfaces)
-        val selected = vm.state.value.native
-        assertEquals(interfaces, selected.listAt("include_interface"))
-        assertFalse(selected.containsKey("exclude_interface"))
-        assertEquals(listOf("untouched"), selected.listAt("route_address_set"))
-
         val tags = InboundListInput(emptyList()).withText("corp,lan\nprivate").withSelection("more，rules", true).entries()
-        vm.setField("route_exclude_address_set", stringArray(tags))
+        onApply = { assertEquals("ebpf", vm.state.value.applyingField) }
+        vm.setField("local.bypass_rule_set", stringArray(tags))
+        val selected = vm.state.value.native
+        assertEquals(tags, selected.objectAt("local").listAt("bypass_rule_set"))
+        vm.setField("local.dns_mode", JsonPrimitive("off"))
         vm.idle()
-        val updated = kotlinx.serialization.json.Json.parseToJsonElement(tun).jsonObject
-        assertEquals(tags, updated.listAt("route_exclude_address_set"))
-        assertEquals(selected.getValue("include_interface"), updated.getValue("include_interface"))
-        assertEquals(selected.getValue("multi_queue"), updated.getValue("multi_queue"))
-        assertEquals(selected.getValue("route_address_set"), updated.getValue("route_address_set"))
+        val updated = kotlinx.serialization.json.Json.parseToJsonElement(ebpf).jsonObject
+        assertEquals(tags, updated.objectAt("local").listAt("bypass_rule_set"))
+        assertEquals("off", updated.objectAt("local").textAt("dns_mode"))
+        assertEquals(selected.objectAt("local").getValue("bypass_port"), updated.objectAt("local").getValue("bypass_port"))
         assertEquals("stopped", vm.state.value.snapshot!!.status!!.state)
         assertEquals(1, calls.count { it.path == "/config" && it.method == "PUT" })
     }
@@ -836,19 +601,10 @@ class InboundViewModelTest {
         vm.idle()
         assertNull(vm.state.value.applyingField)
 
-        vm.refresh()
-        vm.loaded()
-        onApply = { assertEquals("backend", vm.state.value.applyingField) }
-        vm.requestBackend("tun")
-        withTimeout(5_000) { vm.state.first { it.backend == "tun" && !it.isSaving } }
-        assertNull(vm.state.value.applyingField)
-
-        vm.refresh()
-        vm.loaded()
-        onApply = { assertEquals("tun", vm.state.value.applyingField) }
-        vm.setTunIpv6(true)
+        onApply = { assertEquals("root_policy", vm.state.value.applyingField) }
+        vm.setRootPolicy("include")
         vm.idle()
         assertNull(vm.state.value.applyingField)
-        assertTrue(vm.state.value.native.listAt("address").any { ':' in it })
+        assertEquals("include", vm.state.value.snapshot!!.rootPolicy)
     }
 }

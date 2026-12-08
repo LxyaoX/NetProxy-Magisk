@@ -384,9 +384,9 @@ func targetCoreRunCheck(t *testing.T, options Options, prepared PrepareResult) (
 	return output, err
 }
 
-func assertTargetCoreRuntime(t *testing.T, options Options, prepared PrepareResult, backend string) {
+func assertTargetCoreRuntime(t *testing.T, options Options, prepared PrepareResult) {
 	t.Helper()
-	if prepared.Backend != backend || prepared.GroupCount != 2 || prepared.NodeCount != 2 ||
+	if prepared.Backend != "ebpf" || prepared.GroupCount != 2 || prepared.NodeCount != 2 ||
 		len(prepared.Providers) != 2 {
 		t.Fatalf("没有生成非空活动 Catalog: %+v", prepared)
 	}
@@ -452,54 +452,26 @@ func assertTargetCoreRuntime(t *testing.T, options Options, prepared PrepareResu
 	if err := json.Unmarshal(managed, &identity); err != nil {
 		t.Fatal(err)
 	}
-	if identity.Type != backend || identity.Tag != inbound.Tag {
+	if identity.Type != "ebpf" || identity.Tag != inbound.Tag {
 		t.Fatalf("受管入站身份不符: %+v", identity)
-	}
-	if backend == "tun" {
-		config, err := inbound.Load(options.InboundConfig)
-		if err != nil {
-			t.Fatal(err)
-		}
-		template, err := config.TUNOptions()
-		if err != nil {
-			t.Fatal(err)
-		}
-		config.TUN = managed
-		generated, err := config.TUNOptions()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !generated.AutoRoute || !generated.AutoRedirect || generated.AutoRedirectDisableMarkMode != template.AutoRedirectDisableMarkMode ||
-			!slices.Equal(generated.IncludeInterface, template.IncludeInterface) ||
-			generated.AutoRedirectInputMark != template.AutoRedirectInputMark || generated.AutoRedirectOutputMark != template.AutoRedirectOutputMark ||
-			generated.AutoRedirectResetMark != template.AutoRedirectResetMark ||
-			generated.AutoRedirectNFQueue != template.AutoRedirectNFQueue || generated.AutoRedirectFallbackRuleIndex != template.AutoRedirectFallbackRuleIndex ||
-			generated.IPRoute2TableIndex != template.IPRoute2TableIndex || generated.IPRoute2RuleIndex != template.IPRoute2RuleIndex || generated.NetNs != template.NetNs {
-			t.Fatalf("TUN 生成物丢失 auto-redirect 或路由字段: template=%+v generated=%+v", template, generated)
-		}
 	}
 }
 
 func TestInboundTargetCoreCheck(t *testing.T) {
 	core := targetCoreBinary(t)
 	for _, fixture := range []struct {
-		name    string
-		backend string
+		name string
 	}{
-		{"ebpf-default", "ebpf"},
-		{"ebpf-local", "ebpf"},
-		{"ebpf-shared", "ebpf"},
-		{"ebpf-both", "ebpf"},
-		{"tun-default", "tun"},
-		{"tun", "tun"},
+		{"ebpf-default"},
+		{"ebpf-local"},
+		{"ebpf-shared"},
+		{"ebpf-both"},
 	} {
 		t.Run(fixture.name, func(t *testing.T) {
 			var content []byte
 			switch fixture.name {
 			case "ebpf-default":
 				content = []byte(testInboundConfig)
-			case "tun-default":
-				content = targetCoreRead(t, filepath.Join("..", "..", "..", "..", "module", "config", "inbound", "inbound.json"))
 			default:
 				content = targetCoreRead(t, filepath.Join("..", "inbound", "testdata", fixture.name+".json"))
 			}
@@ -510,9 +482,9 @@ func TestInboundTargetCoreCheck(t *testing.T) {
 			if err != nil {
 				t.Fatalf("完整配置的真实目标核心 check 失败: %v", err)
 			}
-			assertTargetCoreRuntime(t, options, prepared, fixture.backend)
+			assertTargetCoreRuntime(t, options, prepared)
 			targetCoreCheckCatalogNodes(t, options, prepared)
-			if !strings.HasSuffix(fixture.name, "-default") {
+			if fixture.name != "ebpf-default" {
 				want := targetCoreRead(t, filepath.Join("..", "inbound", "testdata", fixture.name+".golden.json"))
 				var config inbound.Runtime
 				if err := json.Unmarshal(targetCoreRead(t, prepared.Config), &config); err != nil {
@@ -567,32 +539,30 @@ func TestInboundTargetCoreCheck(t *testing.T) {
 
 func TestRootPolicyTargetCoreCheck(t *testing.T) {
 	core := targetCoreBinary(t)
-	for _, backend := range []string{"ebpf", "tun"} {
-		for _, policy := range []string{"default", "include", "exclude"} {
-			t.Run(backend+"/"+policy, func(t *testing.T) {
-				config, err := inbound.Parse([]byte(testInboundConfig))
-				if err != nil {
-					t.Fatal(err)
+	for _, policy := range []string{"default", "include", "exclude"} {
+		t.Run(policy, func(t *testing.T) {
+			config, err := inbound.Parse([]byte(testInboundConfig))
+			if err != nil {
+				t.Fatal(err)
+			}
+			config.RootPolicy = policy
+			config.App = inbound.AppPolicy{Enabled: true, Mode: "whitelist", ProxyApps: []string{}, BypassApps: []string{}}
+			content, err := json.Marshal(config, json.Deterministic(true))
+			if err != nil {
+				t.Fatal(err)
+			}
+			options, originals := targetCoreFixture(t, core, content)
+			prepared, err := Check(t.Context(), options)
+			if err != nil {
+				t.Fatalf("Root 策略真实核心 check 失败: %v", err)
+			}
+			assertTargetCoreRuntime(t, options, prepared)
+			for path, original := range originals {
+				if !bytes.Equal(original, targetCoreRead(t, path)) {
+					t.Fatal("check 修改持久文件", path)
 				}
-				config.Backend, config.RootPolicy = backend, policy
-				config.App = inbound.AppPolicy{Enabled: true, Mode: "whitelist", ProxyApps: []string{}, BypassApps: []string{}}
-				content, err := json.Marshal(config, json.Deterministic(true))
-				if err != nil {
-					t.Fatal(err)
-				}
-				options, originals := targetCoreFixture(t, core, content)
-				prepared, err := Check(t.Context(), options)
-				if err != nil {
-					t.Fatalf("Root 策略真实核心 check 失败: %v", err)
-				}
-				assertTargetCoreRuntime(t, options, prepared, backend)
-				for path, original := range originals {
-					if !bytes.Equal(original, targetCoreRead(t, path)) {
-						t.Fatal("check 修改持久文件", path)
-					}
-				}
-			})
-		}
+			}
+		})
 	}
 }
 
@@ -642,106 +612,64 @@ func targetCoreSetRoutingMark(t *testing.T, options Options, source string, mark
 	return path, field
 }
 
-func assertTargetCoreRoutingMarkConflict(t *testing.T, err error, field string) {
-	t.Helper()
-	var validation *inbound.ValidationError
-	if !errors.As(err, &validation) {
-		t.Fatalf("没有返回 TUN 组合校验错误: %v", err)
-	}
-	for _, diagnostic := range validation.Diagnostics {
-		if diagnostic.Code == "tun.routing_mark_conflict" && diagnostic.Level == "error" && strings.Contains(diagnostic.Field, field) {
-			return
-		}
-	}
-	t.Fatalf("缺少带字段定位的 tun.routing_mark_conflict: %+v", validation.Diagnostics)
-}
-
 func targetCoreRoutingMarkCases(t *testing.T, core string) {
 	t.Helper()
-	for _, backend := range []string{"tun", "ebpf"} {
-		for _, source := range []string{"route", "static-outbound", "catalog-default", "catalog-secondary"} {
-			for _, mark := range []struct {
-				name    string
-				value   jsontext.Value
-				nonzero bool
-			}{
-				{"decimal", jsontext.Value(`123`), true},
-				{"hex", jsontext.Value(`"0x2024"`), true},
-				{"zero", jsontext.Value(`0`), false},
-				{"hex-zero", jsontext.Value(`"0x0"`), false},
-			} {
-				t.Run(backend+"/"+source+"/"+mark.name, func(t *testing.T) {
-					content := []byte(strings.Replace(testInboundConfig, `"backend": "ebpf"`, `"backend": "`+backend+`"`, 1))
-					options, originals := targetCoreFixture(t, core, content)
-					ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
-					defer cancel()
-					prepared, err := Prepare(ctx, options)
+	for _, source := range []string{"route", "static-outbound", "catalog-default", "catalog-secondary"} {
+		for _, mark := range []struct {
+			name  string
+			value jsontext.Value
+		}{
+			{"decimal", jsontext.Value(`123`)},
+			{"hex", jsontext.Value(`"0x2024"`)},
+			{"zero", jsontext.Value(`0`)},
+			{"hex-zero", jsontext.Value(`"0x0"`)},
+		} {
+			t.Run(source+"/"+mark.name, func(t *testing.T) {
+				options, originals := targetCoreFixture(t, core, []byte(testInboundConfig))
+				ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+				defer cancel()
+				prepared, err := Prepare(ctx, options)
+				if err != nil {
+					t.Fatal(err)
+				}
+				previousRuntime := map[string][]byte{}
+				for _, path := range []string{prepared.Config} {
+					// 有效 JSON 尾部空白可发现失败路径重新生成了语义相同的旧 runtime。
+					previousRuntime[path] = append(targetCoreRead(t, path), '\n', ' ', '\n')
+					targetCoreWrite(t, path, previousRuntime[path])
+				}
+				path, _ := targetCoreSetRoutingMark(t, options, source, mark.value)
+				originals[path] = targetCoreRead(t, path)
+				result, err := Prepare(ctx, options)
+				if err != nil {
+					t.Fatalf("eBPF 拨号标记被错误拒绝: %v", err)
+				}
+				if result.Backend != "ebpf" || result.GroupCount != 2 || result.NodeCount != 2 {
+					t.Fatalf("接受组合时没有生成完整 Catalog/入站: %+v", result)
+				}
+				for _, path := range []string{result.Config} {
+					if !jsontext.Value(targetCoreRead(t, path)).IsValid() {
+						t.Fatalf("接受组合时 runtime 无效: %s", path)
+					}
+				}
+				if core != "" {
+					checked, err := Check(ctx, options)
 					if err != nil {
-						t.Fatal(err)
+						t.Fatalf("eBPF 拨号标记的真实组合 check 失败: %v", err)
 					}
-					previousRuntime := map[string][]byte{}
-					for _, path := range []string{prepared.Config} {
-						// 有效 JSON 尾部空白可发现失败路径重新生成了语义相同的旧 runtime。
-						previousRuntime[path] = append(targetCoreRead(t, path), '\n', ' ', '\n')
-						targetCoreWrite(t, path, previousRuntime[path])
+					targetCoreCheckCatalogNodes(t, options, checked)
+				}
+				for path, original := range originals {
+					if !bytes.Equal(targetCoreRead(t, path), original) {
+						t.Fatalf("组合校验修改了持久事实源: %s", path)
 					}
-					path, field := targetCoreSetRoutingMark(t, options, source, mark.value)
-					originals[path] = targetCoreRead(t, path)
-					result, err := Prepare(ctx, options)
-					if backend == "tun" && mark.nonzero {
-						assertTargetCoreRoutingMarkConflict(t, err, field)
-						if result.Config != "" || len(result.Providers) != 0 {
-							t.Fatalf("拒绝组合时泄漏成功的 Prepare 结果: %+v", result)
-						}
-						if _, err := Check(ctx, options); err == nil {
-							t.Fatal("NetProxy Check 绕过了 Prepare 的 TUN mark 校验")
-						} else {
-							assertTargetCoreRoutingMarkConflict(t, err, field)
-						}
-						for path, previous := range previousRuntime {
-							if !bytes.Equal(targetCoreRead(t, path), previous) {
-								t.Fatalf("拒绝组合前改写了正式 runtime: %s", path)
-							}
-						}
-						if core != "" {
-							// 直接核心 check 仍会接受；必须由 NetProxy 提前拒绝，不能把责任交回拨号阶段。
-							if output, err := targetCoreRunCheck(t, options, prepared); err != nil {
-								t.Fatalf("上游 check 的 mark 边界发生变化: %v\n%s", err, output)
-							}
-							targetCoreCheckCatalogNodes(t, options, prepared)
-						}
-					} else {
-						if err != nil {
-							t.Fatalf("eBPF mark 或 TUN 零值 mark 被错误拒绝: %v", err)
-						}
-						if result.Backend != backend || result.GroupCount != 2 || result.NodeCount != 2 {
-							t.Fatalf("接受组合时没有生成完整 Catalog/入站: %+v", result)
-						}
-						for _, path := range []string{result.Config} {
-							if !jsontext.Value(targetCoreRead(t, path)).IsValid() {
-								t.Fatalf("接受组合时 runtime 无效: %s", path)
-							}
-						}
-						if core != "" {
-							checked, err := Check(ctx, options)
-							if err != nil {
-								t.Fatalf("eBPF mark 或 TUN 零值 mark 的真实组合 check 失败: %v", err)
-							}
-							targetCoreCheckCatalogNodes(t, options, checked)
-						}
+				}
+				for _, path := range []string{options.StateFile, options.WorkerPIDFile, configTransactionPath(options)} {
+					if _, err := os.Stat(path); !os.IsNotExist(err) {
+						t.Fatalf("组合校验不应创建运行态或事务: %s: %v", path, err)
 					}
-					for path, original := range originals {
-						if !bytes.Equal(targetCoreRead(t, path), original) {
-							t.Fatalf("组合校验修改了持久事实源: %s", path)
-						}
-					}
-					for _, path := range []string{options.StateFile, options.WorkerPIDFile, configTransactionPath(options)} {
-						if _, err := os.Stat(path); !os.IsNotExist(err) {
-							t.Fatalf("组合校验不应创建运行态或事务: %s: %v", path, err)
-						}
-					}
-				})
-			}
+				}
+			})
 		}
 	}
 }

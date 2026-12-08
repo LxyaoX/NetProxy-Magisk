@@ -16,7 +16,7 @@
 
 `src/module/` 与设备上的 `/data/adb/modules/netproxy/` 1:1 对应，改脚本即改部署布局。
 
-透明代理入站可选择 eBPF 或 Root TUN + auto_redirect，每次只运行一个受管入站；Catalog 是节点与订阅的持久事实源。
+透明代理入站固定使用 eBPF，每次只运行一个受管入站；Catalog 是节点与订阅的持久事实源。
 
 ## 核心契约
 
@@ -33,19 +33,18 @@
 - 本地资源写入在生命周期锁内恢复配置事务；运行中变更 Provider 结构时，同一事务保存原 Catalog 与生效配置。订阅提交在 Catalog 锁内短暂尝试生命周期锁，冲突返回忙。已有 Provider 的内容更新由核心监听，Worker 核对成员。
 - Catalog Provider 标签等于唯一资源名称，内部 ID 仅用于目录与业务定位。创建和改名在 Catalog 锁内处理重名；订阅更新不得根据响应头改名。改名会变更节点完整标签，显式引用存在时拒绝改名，运行中改名复用配置事务重载。
 - 默认 Proxy 无代理节点时使用 block，不能静默直连。自动测速组仅由原生配置定义。
-- eBPF 与 TUN 都是 sing-box 的入站实现，不是独立代理核心。服务、模式和节点切换文案继续使用“服务”或“sing-box”，不要泛化为“eBPF 服务”或“TUN 服务”。
-- `config/inbound/inbound.json` 是 backend、独立 Root 策略、共用 app 策略与两套原生入站参数的唯一事实源，不在 module.json 或客户端偏好中双写。外层固定为 `backend/root_policy/app/ebpf/tun`，两个原生对象的 type 匹配分区、tag 均固定为 `netproxy-in`；主配置不得重复定义受管 eBPF/TUN 或占用该标签。
+- eBPF 是 sing-box 的入站实现，不是独立代理核心。服务、模式和节点切换文案继续使用“服务”或“sing-box”，不要泛化为“eBPF 服务”。
+- `config/inbound/inbound.json` 是 backend、独立 Root 策略、共用 app 策略与 eBPF 原生参数的唯一事实源，不在 module.json 或客户端偏好中双写。外层固定为 `backend/root_policy/app/ebpf`，`backend` 只能为 `ebpf`；原生对象的 type 匹配分区、tag 固定为 `netproxy-in`；主配置不得重复定义受管 eBPF 入站或占用该标签。旧版本遗留的 `tun` 分区在读取时丢弃，不再回写。
 - `root_policy=default/include/exclude` 独立于 app 开关与名单模式，只投影本机 UID 0，不改原生模板；default 不干预，include 覆盖 UID 0 的原生 UID 排除，exclude 排除 UID 0。空 include 原生表示不限 UID，不得为接管 Root 将其收窄为只含 0；空应用白名单仍可仅接管 Root。原生 include_android_user 通过内核生成排除范围，不能当成 UID include；接管 Root 时该用户范围必须包含用户 0，否则报冲突，不扩大用户范围。仅 eBPF shared 时不应用 Root 策略，也不因该字段变化重载。管理器通用选择即时保存，先提交已确认原生草稿；完整 JSON 编辑入口位于右上角菜单，不在应用列表伪造 Root 条目。
 - 唯一核心运行时配置为 `runtime/config.json`，追加当前选择的一个受管入站。切换不转换或清空另一套参数，失败不自动改用另一后端。
 - 分应用策略持久化严格的 `<user-id>:<package>` 引用，Android 每个用户独立展示；Go 通过 Android package service 查询 UID，运行时生成 `include_uid` / `exclude_uid`。
 - eBPF 数据路径由 `ebpf.local.enabled` 与 `ebpf.shared.enabled` 独立启用，选择 eBPF 时至少开启一条；本机 `data_plane` 只允许 `socket_assign/cgroup`，共享网络只允许 `socket_assign/packet_rewrite`。模块两路径缺省均显式投影为 `socket_assign`，不依赖核心的不同默认值；`cgroup` 和 `packet_rewrite` 为手动兼容选择，不接受旧 `tc` 别名或静默回退。禁用路径可保存全部偏好，但运行时只输出 `enabled: false`；`shared.default_interface` 默认关闭，仅按用户配置允许同一上游接口接管。
-- 受管 TUN 固定 `auto_route=true` 与 `auto_redirect=true`，地址必须有效；不额外固定 MTU、stack、strict_route、marks 或 NFQUEUE 默认值。端口 bypass 使用主配置 route 的原生 pre-match 规则，不伪装成 TUN 字段或自动注入第四个 runtime。
-- 出厂入站默认选择 TUN，用 `include_interface: ["lo"]` 仅接管本机，不扩大到热点或 USB 转发。保留数据升级不覆盖已选后端或两套原生参数；只保留节点与订阅时恢复出厂入站。
+- 出厂入站默认只启用 eBPF 本机路径，仅接管本机，不扩大到热点或 USB 转发。保留数据升级不覆盖原生参数；只保留节点与订阅时恢复出厂入站。
 - Service API 与 Clash API 的固定监听和密钥位于 `config/singbox/config.json` 的 `services` 与 `experimental.clash_api`。不要重新引入运行时随机 bootstrap，现有 WebUI 依赖固定入口。
 - 服务状态只允许 `stopped/preparing/starting/ready/stopping/failed`。`ready_at` 只能在 sing-box API 与所选入站均就绪后写入。
 - `service status` 的 `configured_backend` 是入站持久选择字符串；`active_backend` 仅在 ready、实际 PID 与启动记录匹配、API 毫秒级启动身份一致时非空，否则必须为 null。不从当前模板猜测旧核心后端，也不增加后端 PID/锁/状态文件。
 - 出站模式的唯一持久事实源是主配置 `experimental.clash_api.default_mode`；可选列表复用内核 `clashmode.CalculateModeList` 并包含默认模式，使用原生名称，不保留模块字段或固定四模式映射。`service status.outbound_mode` 表示实际模式，`configured_outbound_mode` 表示默认模式，`available_outbound_modes` 表示配置中的模式列表。停止时显示默认模式；运行中 API 不可用时显示 `unknown`。Wi-Fi 策略只修改运行时，不覆盖默认模式。
-- 模式保存与网络策略应用按生命周期锁、配置文件锁顺序串行执行；仅有效入站 DNS 参数变化才原位重载，参数不变时通过 API 切换并回读确认。API 失败不得重载兜底，已保存默认模式保留并返回 `mode.runtime_sync_failed`。Direct 必须先于 DNS 劫持路由；运行时将启用的 eBPF 路径 DNS 设为 off、TUN 设为 disabled，不改保存的偏好。启动/重载冻结同一策略生成入站并校准缓存模式，避免启动后再次重载；已开始的重载有界收尾，不被新网络事件取消。
+- 模式保存与网络策略应用按生命周期锁、配置文件锁顺序串行执行；仅有效入站 DNS 参数变化才原位重载，参数不变时通过 API 切换并回读确认。API 失败不得重载兜底，已保存默认模式保留并返回 `mode.runtime_sync_failed`。Direct 必须先于 DNS 劫持路由；运行时将启用的 eBPF 路径 DNS 设为 off，不改保存的偏好。启动/重载冻结同一策略生成入站并校准缓存模式，避免启动后再次重载；已开始的重载有界收尾，不被新网络事件取消。
 - Wi-Fi 策略在 `module.json` 的 `wifi` 对象中分别保存 `enabled` 开关与 `mode=blacklist/whitelist` 模式、独立字符串数组 `blacklist/whitelist` 和 `proxy_on_non_wifi` 开关；界面三态由开关与模式派生，关闭不得清空名单或改写模式。SSID 精确保留空格、大小写和逗号，不读取旧名单字段或将 mode=off 转换为开关。只在策略开启时监听 route/link/address 和 nl80211 事件，按实际出口 station 读取 SSID，不回退到 cmd/dumpsys 文本猜测或定时轮询。未知网络不能当作非 Wi-Fi；开机未知时校准默认模式。只读 `network wifi-list` 经 Go 有界查询已保存名称，不返回密码，不进入遥测，名单落日志与诊断前必须脱敏。
 
 ## 命令入口与脚本布局
@@ -101,9 +100,9 @@ src/module/service.sh
 - Catalog 等待锁使用调用方 context，分组锁先于根锁。锁文件不保存业务或 owner 状态，互斥由操作系统文件锁保证。
 - sing-box 静态事实源只有 `config/singbox/config.json`。分区编辑由 Go 在配置事务锁内替换指定顶层字段，保留其他字段和数组顺序；客户端使用读取时的 `revision`，同分区冲突返回 `config.conflict`。不能在 Android 中把整份旧快照合并写回。
 - 模块复用 `config read/apply/validate` 的 `module` 完整 JSON 与 `module/wifi`、`module/auto_start` 分区；分区保留对应顶层键，必需且不支持 `{}` 删除，各自 revision 只跟踪所属分区。配置应用复用现有事务，全部模块写入共用 `module.json.lock`，仅在锁内合并最新文件；网络匹配与开机自启不得用整份旧快照写回，没有 `module/selection` 公共目标。
-- 入站复用 `config read/apply/validate` 的 `inbound`、`inbound/backend`、`inbound/root_policy`、`inbound/app`、`inbound/ebpf`、`inbound/tun` 目标，不增加公共 inbound 命令组或旧 config ebpf 别名。入站分区必需，不能用 `{}` 删除；全部目标与 app 增删共用配置事务和 `inbound.json.lock`，仅在锁内合并最新文件。
+- 入站复用 `config read/apply/validate` 的 `inbound`、`inbound/backend`、`inbound/root_policy`、`inbound/app`、`inbound/ebpf` 目标，不增加公共 inbound 命令组或旧 config ebpf 别名。入站分区必需，不能用 `{}` 删除；全部目标与 app 增删共用配置事务和 `inbound.json.lock`，仅在锁内合并最新文件。
 - `auto_start` 只影响下次开机，单独修改不得重载运行实例。分应用有效策略变化通过配置事务自动 reload，停止时只保存；管理器分应用、入站原生参数与网络匹配只在离页或进入后台合并提交，不使用闲置计时器或待保存提示。普通返回立即导航，提交时先登记目标与本次草稿快照，再由应用级短生命周期任务完成，不随页面销毁取消；重新读取只等待同配置文件的在途写入，不扫描整个作用域。写入阶段不得读取配置，写后确认须在解除该等待后执行；已确认的后端切换与重启同样完成收尾，未确认切换不得在离页后自动执行。保存失败须在页面退出后仍通知用户，页面存续时保留草稿；冲突只能显式放弃草稿后重新加载，恢复前台不得刷新覆盖草稿或借用新 revision 重试。开机自启、后端切换、节点与模式选择仍立即执行；切换后端、重启或进入入站子页前先提交已确认参数。搜索勾选只更新统一名单，不切换加载分支或重新计算搜索结果；默认与搜索列表共用选中优先和反序的显示排序，搜索重排不跟随已选条目滚动。Auto 节点选择只发布完整确认快照，不用缺少实际节点的占位状态覆盖已有显示。
-- `ebpf status` 是保存的 eBPF 模板所选能力的预检，TUN 模式也可执行，不代表当前挂载状态。普通 `data.content` 始终是可读诊断，原始 JSON 仅在显式 `--raw` 时作为正文返回；预检通过不能表述为实际接管成功。
+- `ebpf status` 是保存的 eBPF 模板所选能力的预检，不代表当前挂载状态。普通 `data.content` 始终是可读诊断，原始 JSON 仅在显式 `--raw` 时作为正文返回；预检通过不能表述为实际接管成功。
 - 启动只校验当前原生分区；保存分区校验该分区，完整保存校验两套格式，整份 JSON 损坏必须失败。未选分区变化不 reload，停止时保存不启动核心或 Worker。切换后端先停旧实例再启动新实例；强杀或清理未确认时中止并保留 journal，必须设备重启后再恢复，不增加兜底清理。
 - 新增协议或修复解析缺陷时补充不含真实凭据的 fixture/golden 测试。
 
@@ -241,7 +240,7 @@ Android Root、开机启动、模块命令、快捷设置磁贴、eBPF、热点�
 Android Manager ─┐
 WebUI ───────────┼─> netproxyctl ─> Go 业务层 ─> sing-box
 终端用户 ───────┘        │              │          │
-                         │              │          ├─> eBPF 或 TUN 入站运行时
+                         │              │          ├─> eBPF 入站运行时
                          │              │          └─> 网络事件采集
                          │              ├─> 节点、订阅、Provider、配置
                          │              ├─> 受管入站 runtime 与 Service API
@@ -259,7 +258,7 @@ WebUI ───────────┼─> netproxyctl ─> Go 业务层 ─
 | 模块设置 | `src/module/config/module.json` | `auto_start` 与 `wifi` |
 | 默认出站模式 | `config/singbox/config.json` 的 `experimental.clash_api.default_mode` | 可选模式来自 route/DNS 规则与默认模式；API 报告运行时实际模式 |
 | 设备统计队列 | `config/telemetry/state.json` | 每日去重和离线队列；设备身份由 Worker 从系统派生，不作为用户配置展示 |
-| 入站与应用策略 | `src/module/config/inbound/inbound.json` | backend、root_policy、app 与 eBPF/TUN 原生对象；只生成当前所选入站 |
+| 入站与应用策略 | `src/module/config/inbound/inbound.json` | backend、root_policy、app 与 eBPF 原生对象；只生成 eBPF 入站 |
 | 节点与订阅 | `src/module/data/catalog/<group-id>/` | `meta.json` + `provider.json` |
 | sing-box 静态配置 | `src/module/config/singbox/config.json` | 单一主配置，支持整份或按顶层字段编辑 |
 | sing-box 运行时配置 | `src/module/runtime/` | config.json；可重建，不由客户端编辑或安装保留 |
@@ -339,9 +338,9 @@ stopped -> preparing -> starting -> ready -> stopping -> stopped
 4. 启动 sing-box 并等待 Service API 与当前所选入站就绪，记录实际 backend 与实例身份。
 5. 校准实际出站模式，消除缓存覆盖并应用当前网络策略，再写入 `ready_at`。
 
-eBPF 与 TUN 只负责透明代理入站。停止服务由 sing-box 关闭并清理当前入站的程序、Map、TC 挂载或 TUN 与路由规则；PID 消失不代表接管资源必然清理。切换不新增 switching 状态，也不创建第二个核心或 Worker。
+eBPF 只负责透明代理入站。停止服务由 sing-box 关闭并清理当前入站的程序与 Map；PID 消失不代表接管资源必然清理。不创建第二个核心或 Worker。
 
-节点测速不要求正式服务处于 `ready`。服务停止时，Native 只允许启动不含透明代理入站、eBPF/TUN 和 Clash API 的短生命周期 sing-box 会话，使用目标 Provider 快照与随机 loopback Service API 完成测速；会话不得修改正式服务状态、选择状态或 Worker，结束和取消时必须清理进程与临时文件。
+节点测速不要求正式服务处于 `ready`。服务停止时，Native 只允许启动不含透明代理入站、eBPF 和 Clash API 的短生命周期 sing-box 会话，使用目标 Provider 快照与随机 loopback Service API 完成测速；会话不得修改正式服务状态、选择状态或 Worker，结束和取消时必须清理进程与临时文件。
 
 分应用配置保存在入站文件的 `app` 对象，`proxy_apps` 与 `bypass_apps` 是严格 `<user-id>:<package>` 字符串数组。Go 通过 Android package service 按用户查询 UID 后合并到所选入站本机的 `include_uid` 或 `exclude_uid`，不写回原生模板。应用安装、重装、UID 变化或用户范围变化后，通过重启或配置 reload 重新解析，不维护模块侧 UID 缓存；不自动加入 UID 0。app 命令和 app 分区保存均通过配置事务应用有效变化，失败回滚；关闭策略、未使用名单或仅 eBPF 共享路径的无效变化不 reload。
 
@@ -349,7 +348,7 @@ app 关闭时保留原生 UID 筛选；开启时合并去重同向 UID/range，�
 
 eBPF 本机与热点下游接管分别由 `local.enabled`、`shared.enabled` 控制。模板的两条路径都选 `socket_assign`；本机启用并使用 `respect_policy` DNS，共享路径关闭并保存 `hijack` DNS 与 `wlan2` 接口偏好。启用共享网络时必须配置至少一个下游接口。
 
-TUN 使用原生 `include_interface/exclude_interface`、CIDR、规则集与 MAC 筛选，不建立 local/shared/hybrid 映射。默认接口 `netproxy`、地址 `172.19.0.1/30` 与 `fdfe:dcba:9876::1/126`、DNS `hijack`；不输出 stack 或额外默认 MTU/strict_route/marks。目标 sing-box check 不等于设备能力证明，TUN、NFQUEUE、IPv6 TPROXY 与清理仍需真机确认。eBPF 能力探测继续使用 `ebpf status`，不新增 `tun status`。
+eBPF 只建立 local/shared 两条路径映射，不引入 hybrid 语义。目标 sing-box check 不等于设备能力证明，eBPF 挂载、TC、IPv6 与清理仍需真机确认。eBPF 能力探测继续使用 `ebpf status`。
 
 ## sing-box 配置组合
 
@@ -361,7 +360,7 @@ Go 生命周期控制器只将 `runtime/config.json` 传给核心。该只读文
 
 模块目标 `module` 读取或替换完整 `auto_start/wifi` JSON；`module/wifi` 与 `module/auto_start` 分别使用 `{"wifi": {...}}`、`{"auto_start": true}`。完整 revision 跟踪整个文件，分区 revision 只跟踪所属分区，不受其他分区变更影响。同分区冲突返回 `config.conflict`；分区不能删除或包含其他顶层字段，写入只在 `module.json.lock` 内合并最新文件，不维护第二份配置或旧格式别名。
 
-入站目标 `inbound` 替换完整五字段包装；`inbound/backend`、`inbound/root_policy`、`inbound/app`、`inbound/ebpf`、`inbound/tun` 分别使用对应顶层键。分区 revision 只跟踪该分区，完整 revision 跟踪整个文件；入站分区不支持空对象删除，所有写入在同一个配置文件锁内合并最新其他字段。
+入站目标 `inbound` 替换完整四字段包装；`inbound/backend`、`inbound/root_policy`、`inbound/app`、`inbound/ebpf` 分别使用对应顶层键。分区 revision 只跟踪该分区，完整 revision 跟踪整个文件；入站分区不支持空对象删除，所有写入在同一个配置文件锁内合并最新其他字段。
 
 `config list` 的六个入站逻辑目标归类为 `category=inbound`；Prepare JSON 使用 `config` 路径字段与 `backend`。schema=1 字段与类别变化需同步 Shell、Go、Android、WebUI 与 tests。
 

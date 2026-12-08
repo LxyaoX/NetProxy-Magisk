@@ -284,13 +284,13 @@ class ConfigRepositoryTest {
     }
 
     @Test fun nativeInboundValidationCarriesRevisionWithoutCandidateFiles() = runBlocking {
-        val content = """{"tun":{"type":"tun","tag":"netproxy-in"}}"""
+        val content = """{"ebpf":{"type":"ebpf","tag":"netproxy-in"}}"""
         val client = ModuleApiClient(transport = TestApiTransport { args ->
-            args.assertConfig("POST", "inbound/tun", "tun-revision")
+            args.assertConfig("POST", "inbound/ebpf", "ebpf-revision")
             assertEquals(content, args.text("content"))
             output("{}")
         })
-        ConfigRepository(client).validate("inbound/tun", content, "tun-revision")
+        ConfigRepository(client).validate("inbound/ebpf", content, "ebpf-revision")
         assertTrue(temporaryFolder.root.listFiles()!!.isEmpty())
     }
 }

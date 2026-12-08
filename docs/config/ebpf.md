@@ -80,7 +80,7 @@ NetProxy 将两条路径省略或留空的 `data_plane` 均解析为 `socket_ass
 
 `bypass_port` 使用数字数组，例如 `[22, 443]`；`bypass_port_range` 使用字符串数组，例如 `["1000:2000"]`，不是逗号文本。
 
-eBPF `udp_timeout` 默认 `5m`，最小为 `5s`；可使用时长字符串或以秒为单位的 JSON 数字。此下限不适用于 TUN。
+eBPF `udp_timeout` 默认 `5m`，最小为 `5s`；可使用时长字符串或以秒为单位的 JSON 数字。
 
 ## 原生筛选
 
@@ -95,6 +95,6 @@ su -c '/data/adb/modules/netproxy/netproxyctl ebpf status configured'
 su -c '/data/adb/modules/netproxy/netproxyctl ebpf status all --raw'
 ```
 
-`configured` 按保存的 eBPF 启用路径和数据平面检查，即使当前使用 TUN，也可检查 eBPF 能力。默认 `data.content` 是可读结论、问题与建议，`data.report` 保留结构化报告；`--raw` 让 `data.content` 返回核心原始 JSON。
+`configured` 按保存的 eBPF 启用路径和数据平面检查当前 eBPF 能力。默认 `data.content` 是可读结论、问题与建议，`data.report` 保留结构化报告；`--raw` 让 `data.content` 返回核心原始 JSON。
 
 预检通过只表示所选能力检查通过，不代表已经完成实际挂载或网络接管。探测会加载并关闭临时检测对象，不会挂载程序或改变流量；厂商内核可能关闭或回移单项能力，应以实际探测和启动结果为准。

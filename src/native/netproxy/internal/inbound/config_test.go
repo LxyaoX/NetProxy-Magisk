@@ -10,22 +10,16 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/sagernet/sing-box/option"
 )
 
 const testEBPF = `{"type":"ebpf","tag":"netproxy-in","local":{"enabled":true},"shared":{"enabled":false}}`
-const testTUN = `{"type":"tun","tag":"netproxy-in","address":["172.19.0.1/30","fdfe:dcba:9876::1/126"],"auto_route":true,"auto_redirect":true}`
 
-func fixture(t *testing.T, backend, ebpf, tun string) Config {
+func fixture(t *testing.T, ebpf string) Config {
 	t.Helper()
 	if ebpf == "" {
 		ebpf = testEBPF
 	}
-	if tun == "" {
-		tun = testTUN
-	}
-	config, err := Parse([]byte(`{"backend":"` + backend + `","root_policy":"default","app":{"enabled":false,"mode":"blacklist","proxy_apps":[],"bypass_apps":[]},"ebpf":` + ebpf + `,"tun":` + tun + `}`))
+	config, err := Parse([]byte(`{"backend":"ebpf","root_policy":"default","app":{"enabled":false,"mode":"blacklist","proxy_apps":[],"bypass_apps":[]},"ebpf":` + ebpf + `}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,33 +36,44 @@ func encodeConfig(t *testing.T, config Config) []byte {
 }
 
 func TestLoadAndV2RoundTrip(t *testing.T) {
-	for _, backend := range []string{"ebpf", "tun"} {
-		t.Run(backend, func(t *testing.T) {
-			config := fixture(t, backend, "", "")
-			content := encodeConfig(t, config)
-			path := filepath.Join(t.TempDir(), "inbound.json")
-			if err := os.WriteFile(path, content, 0o600); err != nil {
-				t.Fatal(err)
-			}
-			loaded, err := Load(path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if !bytes.Equal(content, encodeConfig(t, loaded)) {
-				t.Fatal("配置往返改变了模板")
-			}
-			if err := Validate(content, ""); err != nil {
-				t.Fatal(err)
-			}
-		})
+	config := fixture(t, "")
+	content := encodeConfig(t, config)
+	path := filepath.Join(t.TempDir(), "inbound.json")
+	if err := os.WriteFile(path, content, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(content, encodeConfig(t, loaded)) {
+		t.Fatal("配置往返改变了模板")
+	}
+	if err := Validate(content, ""); err != nil {
+		t.Fatal(err)
 	}
 	if _, err := Load(filepath.Join(t.TempDir(), "missing")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal(err)
 	}
 }
 
+// TestLegacyTUNSectionIgnored 保证旧版本保存的 tun 分区不会让升级后的配置无法加载。
+func TestLegacyTUNSectionIgnored(t *testing.T) {
+	content := []byte(`{"backend":"ebpf","root_policy":"default","app":{"enabled":false,"mode":"blacklist","proxy_apps":[],"bypass_apps":[]},"ebpf":` + testEBPF + `,"tun":{"type":"tun","tag":"netproxy-in"}}`)
+	config, err := Parse(content)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(encodeConfig(t, config), []byte(`"tun"`)) {
+		t.Fatal("重新编码仍保留 tun 分区")
+	}
+	if _, err := Parse([]byte(strings.Replace(string(content), `"backend":"ebpf"`, `"backend":"tun"`, 1))); err == nil {
+		t.Fatal("接受已移除的 tun 后端")
+	}
+}
+
 func TestStrictOuterJSON(t *testing.T) {
-	base := string(encodeConfig(t, fixture(t, "ebpf", "", "")))
+	base := string(encodeConfig(t, fixture(t, "")))
 	tests := []string{
 		`null`, `[]`, ``, `EBPF_LOCAL_ENABLED=1`, base + ` {}`,
 		strings.Replace(base, `"backend":"ebpf"`, `"backend":"ebpf","backend":"tun"`, 1),
@@ -89,17 +94,13 @@ func TestStrictOuterJSON(t *testing.T) {
 		strings.Replace(base, `"proxy_apps":[]`, `"proxy_apps":["com.example.app"]`, 1),
 		strings.Replace(base, `"proxy_apps":[]`, `"proxy_apps":[],"extra":1`, 1),
 		strings.Replace(base, `"ebpf":`+testEBPF, `"ebpf":null`, 1),
-		strings.Replace(base, `"tun":`+testTUN, `"tun":[]`, 1),
-		strings.Replace(base, `"tun":`+testTUN, `"tun":null`, 1),
-		strings.Replace(base, `"tun":`+testTUN, `"tun":{"unknown":"`+string([]byte{0xff})+`"}`, 1),
-		strings.Replace(base, `"tun":`+testTUN, `"tun":{"unknown":1,"unknown":2}`, 1),
 	}
 	for index, content := range tests {
 		if _, err := Parse([]byte(content)); err == nil {
 			t.Fatalf("第 %d 个非法配置被接受: %s", index, content)
 		}
 	}
-	for _, field := range []string{"backend", "root_policy", "app", "ebpf", "tun"} {
+	for _, field := range []string{"backend", "root_policy", "app", "ebpf"} {
 		var fields map[string]jsontext.Value
 		if err := json.Unmarshal([]byte(base), &fields); err != nil {
 			t.Fatal(err)
@@ -112,98 +113,42 @@ func TestStrictOuterJSON(t *testing.T) {
 	}
 }
 
-func TestSelectedSectionIsolation(t *testing.T) {
-	for _, backend := range []string{"ebpf", "tun"} {
-		for _, invalid := range []string{`"unknown":true`, `"address":false`, `"local":{"enabled":"bad"}`} {
-			config := fixture(t, backend, "", "")
-			unselected := "tun"
-			if backend == "ebpf" {
-				config.TUN = jsontext.Value(`{"type":"tun","tag":"netproxy-in",` + invalid + `}`)
-			} else {
-				config.EBPF = jsontext.Value(`{"type":"ebpf","tag":"netproxy-in",` + invalid + `}`)
-				unselected = "ebpf"
-			}
-			content := encodeConfig(t, config)
-			parsed, err := Parse(content)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := Validate(content, backend); err != nil {
-				t.Fatal(err)
-			}
-			if err := Validate(content, unselected); err == nil {
-				t.Fatal("未校验指定的未选分区")
-			}
-			if err := Validate(content, ""); err == nil {
-				t.Fatal("完整校验接受非法未选分区")
-			}
-			if _, err := parsed.BuildWithResolver(nil); err != nil {
-				t.Fatal(err)
-			}
-			parsed.Backend = unselected
-			if _, err := Parse(encodeConfig(t, parsed)); err == nil {
-				t.Fatal("切换到非法分区未失败")
-			}
+func TestSectionValidation(t *testing.T) {
+	content := encodeConfig(t, fixture(t, ""))
+	if err := Validate(content, "ebpf"); err != nil {
+		t.Fatal(err)
+	}
+	for _, section := range []string{"backend", "tun", "unknown"} {
+		if err := Validate(content, section); err == nil {
+			t.Fatalf("接受未知校验分区: %s", section)
 		}
 	}
-	if err := Validate(encodeConfig(t, fixture(t, "ebpf", "", "")), "backend"); err == nil {
-		t.Fatal("接受未知校验分区")
-	}
-}
-
-func TestUnselectedSectionRequiresIdentity(t *testing.T) {
-	for _, backend := range []string{"ebpf", "tun"} {
-		unselected := "tun"
-		if backend == "tun" {
-			unselected = "ebpf"
+	for _, invalid := range []string{`"unknown":true`, `"local":{"enabled":"bad"}`} {
+		config := fixture(t, "")
+		config.EBPF = jsontext.Value(`{"type":"ebpf","tag":"netproxy-in",` + invalid + `}`)
+		broken := encodeConfig(t, config)
+		if _, err := Parse(broken); err == nil {
+			t.Fatal("接受非法 eBPF 分区")
 		}
-		for _, invalid := range []string{`{}`, `{"type":"legacy","tag":"netproxy-in"}`, `{"type":"` + unselected + `","tag":"wrong"}`, `{"type":null,"tag":"netproxy-in"}`, `{"type":"` + unselected + `","tag":null}`, `{"Type":"` + unselected + `","tag":"netproxy-in"}`} {
-			config := fixture(t, backend, "", "")
-			if backend == "ebpf" {
-				config.TUN = jsontext.Value(invalid)
-			} else {
-				config.EBPF = jsontext.Value(invalid)
-			}
-			content := encodeConfig(t, config)
-			if _, err := Parse(content); err == nil {
-				t.Fatalf("未选分区身份错误未拒绝: %s", content)
-			}
-			if err := Validate(content, backend); err == nil {
-				t.Fatal("分区校验未检查外层身份")
-			}
-			if _, err := config.BuildWithResolver(nil); err == nil {
-				t.Fatal("Build 未检查外层身份")
-			}
-			if _, err := config.EffectiveContent(); err == nil {
-				t.Fatal("EffectiveContent 未检查外层身份")
-			}
+		if err := Validate(broken, "ebpf"); err == nil {
+			t.Fatal("分区校验接受非法 eBPF")
 		}
 	}
 }
 
 func TestNativeStrictFieldsAndIdentity(t *testing.T) {
-	for _, backend := range []string{"ebpf", "tun"} {
-		config := fixture(t, backend, "", "")
-		raw := config.EBPF
-		if backend == "tun" {
-			raw = config.TUN
-		}
-		for _, invalid := range []string{
-			strings.Replace(string(raw), `"type":"`+backend+`"`, `"type":"legacy"`, 1),
-			strings.Replace(string(raw), `"tag":"netproxy-in"`, `"tag":"ebpf-in"`, 1),
-			strings.Replace(string(raw), `"tag":"netproxy-in"`, `"tag":null`, 1),
-			strings.Replace(string(raw), `"tag":"netproxy-in",`, ``, 1),
-			strings.Replace(string(raw), `"type":"`+backend+`"`, `"type":"`+backend+`","extra":true`, 1),
-			strings.Replace(string(raw), `"type":"`+backend+`"`, `"Type":"`+backend+`"`, 1),
-		} {
-			if backend == "ebpf" {
-				config.EBPF = jsontext.Value(invalid)
-			} else {
-				config.TUN = jsontext.Value(invalid)
-			}
-			if _, err := Parse(encodeConfig(t, config)); err == nil {
-				t.Fatalf("接受非法原生对象: %s", invalid)
-			}
+	config := fixture(t, "")
+	for _, invalid := range []string{
+		strings.Replace(testEBPF, `"type":"ebpf"`, `"type":"legacy"`, 1),
+		strings.Replace(testEBPF, `"tag":"netproxy-in"`, `"tag":"ebpf-in"`, 1),
+		strings.Replace(testEBPF, `"tag":"netproxy-in"`, `"tag":null`, 1),
+		strings.Replace(testEBPF, `"tag":"netproxy-in",`, ``, 1),
+		strings.Replace(testEBPF, `"type":"ebpf"`, `"type":"ebpf","extra":true`, 1),
+		strings.Replace(testEBPF, `"type":"ebpf"`, `"Type":"ebpf"`, 1),
+	} {
+		config.EBPF = jsontext.Value(invalid)
+		if _, err := Parse(encodeConfig(t, config)); err == nil {
+			t.Fatalf("接受非法原生对象: %s", invalid)
 		}
 	}
 	for _, invalid := range []string{
@@ -212,22 +157,17 @@ func TestNativeStrictFieldsAndIdentity(t *testing.T) {
 		`{"type":"ebpf","tag":"netproxy-in","local":{"enabled":true,"unknown":1}}`,
 		`{"type":"ebpf","tag":"netproxy-in","shared":{"enabled":false,"unknown":1}}`,
 	} {
-		config := fixture(t, "ebpf", "", "")
+		config := fixture(t, "")
 		config.EBPF = jsontext.Value(invalid)
 		if _, err := Parse(encodeConfig(t, config)); err == nil {
 			t.Fatalf("接受非法 eBPF 对象: %s", invalid)
 		}
 	}
-	config := fixture(t, "tun", "", "")
-	config.TUN = jsontext.Value(strings.TrimSuffix(testTUN, "}") + `,"platform":{"http_proxy":{"unknown":1}}}`)
-	if _, err := Parse(encodeConfig(t, config)); err == nil {
-		t.Fatal("接受未知嵌套原生字段")
-	}
 }
 
 func TestNativeNetworkListAndListableRoundTrip(t *testing.T) {
 	for _, network := range []string{`"tcp"`, `["tcp","udp"]`, `["udp","tcp","tcp"]`, `[]`} {
-		config := fixture(t, "ebpf", `{"type":"ebpf","tag":"netproxy-in","network":`+network+`,"udp_timeout":"90s","udp_fragment":true,"tc_priority":7,"local":{"include_uid":123,"bypass_port":53,"bypass_exclude":"10.0.0.0/8","bypass_rule_set":"geoip/cn"}}`, "")
+		config := fixture(t, `{"type":"ebpf","tag":"netproxy-in","network":`+network+`,"udp_timeout":"90s","udp_fragment":true,"tc_priority":7,"local":{"include_uid":123,"bypass_port":53,"bypass_exclude":"10.0.0.0/8","bypass_rule_set":"geoip/cn"}}`)
 		native, err := config.EBPFOptions()
 		if err != nil {
 			t.Fatal(err)
@@ -263,7 +203,7 @@ func TestNativeNetworkListAndListableRoundTrip(t *testing.T) {
 		}
 	}
 	for _, value := range []string{`"icmp"`, `["tcp","bad"]`, `"tcp\nudp"`, `[1]`} {
-		config := fixture(t, "ebpf", "", "")
+		config := fixture(t, "")
 		config.EBPF = jsontext.Value(`{"type":"ebpf","tag":"netproxy-in","network":` + value + `}`)
 		if _, err := config.EBPFOptions(); err == nil {
 			t.Fatalf("接受非法 NetworkList: %s", value)
@@ -271,120 +211,43 @@ func TestNativeNetworkListAndListableRoundTrip(t *testing.T) {
 	}
 }
 
-func TestTUNNativeFieldsRoundTrip(t *testing.T) {
-	config := fixture(t, "tun", "", `{"type":"tun","tag":"netproxy-in","interface_name":"netproxy","address":"172.19.0.1/30","auto_route":true,"auto_redirect":true,"dns_mode":"hijack","dns_address":"172.19.0.2","mtu":1400,"udp_timeout":"2m","udp_mapping":"address_dependent","udp_filtering":"address_and_port_dependent","strict_route":true,"multi_queue":true,"auto_redirect_input_mark":"0x1234","include_interface":"wlan0","exclude_interface":[],"route_address":"10.0.0.0/8","route_address_set":"test-route","route_exclude_address":"192.168.0.0/16","route_exclude_address_set":["test-exclude"],"include_uid":123,"include_uid_range":"200:300","include_mac_address":"02:11:22:33:44:55","loopback_address":"10.0.0.1","platform":{"http_proxy":{"enabled":false,"server":"127.0.0.1","server_port":8080,"bypass_domain":"example.test"}}}`)
-	native, err := config.TUNOptions()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if native.AutoRedirectInputMark != option.FwMark(0x1234) || time.Duration(native.UDPTimeout) != 2*time.Minute {
-		t.Fatal(native)
-	}
-	built, err := config.BuildWithResolver(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var restored tunInbound
-	if err := unmarshalNative(built.Runtime.Inbounds[0], &restored); err != nil {
-		t.Fatal(err)
-	}
-	normalized, _ := normalizeTUN(native)
-	want, _ := marshalNative(tunInbound{Type: "tun", Tag: Tag, TunInboundOptions: normalized})
-	got, _ := marshalNative(restored)
-	if !bytes.Equal(got, want) {
-		t.Fatalf("TUN 原生选项丢失: %s %s", got, want)
-	}
-	for _, key := range []string{`"stack"`, `"mode"`, `"inet4_address"`, `"local"`, `"shared"`} {
-		if bytes.Contains(built.Runtime.Inbounds[0], []byte(key)) {
-			t.Fatalf("生成了非原生 TUN 字段 %s", key)
-		}
-	}
-}
-
 func TestNativeDurationScalarAndArrayRoundTrips(t *testing.T) {
-	for _, backend := range []string{"ebpf", "tun"} {
-		durations := []string{`90`, `"90s"`, `"1m30s"`, `"1500ms"`}
-		if backend == "ebpf" {
-			durations[3] = `"5000ms"`
-		}
-		for _, duration := range durations {
-			config := fixture(t, backend, "", "")
-			if backend == "ebpf" {
-				config.EBPF = jsontext.Value(`{"type":"ebpf","tag":"netproxy-in","udp_timeout":` + duration + `,"local":{"include_android_user":10,"include_package":"com.example.native"}}`)
-			} else {
-				config.TUN = jsontext.Value(strings.TrimSuffix(testTUN, "}") + `,"udp_timeout":` + duration + `,"include_android_user":10,"include_package":"com.example.native"}`)
-			}
-			built, err := config.BuildWithResolver(nil)
-			if err != nil {
-				t.Fatal(err)
-			}
-			var first, second []byte
-			if backend == "ebpf" {
-				native, _ := config.EBPFOptions()
-				var restored ebpfInbound
-				if err := unmarshalNative(built.Runtime.Inbounds[0], &restored); err != nil {
-					t.Fatal(err)
-				}
-				if restored.UDPTimeout != native.UDPTimeout || len(restored.Local.IncludeAndroidUser) != 1 || restored.Local.IncludeAndroidUser[0] != 10 {
-					t.Fatal(restored)
-				}
-				first, _ = marshalNative(restored)
-				second, _ = marshalNative(restored)
-			} else {
-				native, _ := config.TUNOptions()
-				var restored tunInbound
-				if err := unmarshalNative(built.Runtime.Inbounds[0], &restored); err != nil {
-					t.Fatal(err)
-				}
-				if restored.UDPTimeout != native.UDPTimeout || len(restored.IncludeAndroidUser) != 1 || restored.IncludeAndroidUser[0] != 10 {
-					t.Fatal(restored)
-				}
-				first, _ = marshalNative(restored)
-				second, _ = marshalNative(restored)
-			}
-			if !bytes.Equal(first, second) || !bytes.Equal(first, built.Runtime.Inbounds[0]) {
-				t.Fatal("自定义时长往返不稳定")
-			}
-		}
-	}
-}
-
-func TestTUNRequiredConstraintsAndNoAliases(t *testing.T) {
-	for _, field := range []string{`"auto_route":false`, `"auto_redirect":false`, `"address":[]`, `"address":null`, `"address":"bad"`, `"address":"0.0.0.0/0"`, `"dns_mode":"off"`, `"udp_timeout":"-1s"`, `"mode":"local"`, `"TUN_ADDRESS":"172.19.0.1/30"`, `"stack":"system"`, `"inet4_address":"172.19.0.1/30"`, `"gso":false`, `"sniff":false`, `"endpoint_independent_nat":false`} {
-		config := fixture(t, "tun", "", "")
-		var fields map[string]jsontext.Value
-		if err := json.Unmarshal(config.TUN, &fields); err != nil {
+	for _, duration := range []string{`90`, `"90s"`, `"1m30s"`, `"5000ms"`} {
+		config := fixture(t, "")
+		config.EBPF = jsontext.Value(`{"type":"ebpf","tag":"netproxy-in","udp_timeout":` + duration + `,"local":{"include_android_user":10,"include_package":"com.example.native"}}`)
+		built, err := config.BuildWithResolver(nil)
+		if err != nil {
 			t.Fatal(err)
 		}
-		var extra map[string]jsontext.Value
-		if err := json.Unmarshal([]byte("{"+field+"}"), &extra); err != nil {
+		native, _ := config.EBPFOptions()
+		var restored ebpfInbound
+		if err := unmarshalNative(built.Runtime.Inbounds[0], &restored); err != nil {
 			t.Fatal(err)
 		}
-		for key, value := range extra {
-			fields[key] = value
+		if restored.UDPTimeout != native.UDPTimeout || len(restored.Local.IncludeAndroidUser) != 1 || restored.Local.IncludeAndroidUser[0] != 10 {
+			t.Fatal(restored)
 		}
-		config.TUN, _ = json.Marshal(fields, json.Deterministic(true))
-		if _, err := Parse(encodeConfig(t, config)); err == nil {
-			t.Fatalf("接受非法 TUN 字段: %s", field)
+		first, _ := marshalNative(restored)
+		second, _ := marshalNative(restored)
+		if !bytes.Equal(first, second) || !bytes.Equal(first, built.Runtime.Inbounds[0]) {
+			t.Fatal("自定义时长往返不稳定")
 		}
 	}
 }
 
 func TestNativeRuntimeDoesNotInjectOmittedDefaults(t *testing.T) {
-	for _, backend := range []string{"ebpf", "tun"} {
-		config := fixture(t, backend, "", "")
-		built, err := config.BuildWithResolver(nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var fields map[string]jsontext.Value
-		if err := json.Unmarshal(built.Runtime.Inbounds[0], &fields); err != nil {
-			t.Fatal(err)
-		}
-		for _, field := range []string{"udp_timeout", "tc_priority", "auto_redirect_input_mark", "auto_redirect_output_mark", "auto_redirect_reset_mark", "auto_redirect_nfqueue", "iproute2_table_index", "iproute2_rule_index", "auto_redirect_iproute2_fallback_rule_index", "udp_mapping", "udp_filtering", "mtu", "stack"} {
-			if _, exists := fields[field]; exists {
-				t.Fatal("凭空输出原生默认字段", backend, field)
-			}
+	config := fixture(t, "")
+	built, err := config.BuildWithResolver(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fields map[string]jsontext.Value
+	if err := json.Unmarshal(built.Runtime.Inbounds[0], &fields); err != nil {
+		t.Fatal(err)
+	}
+	for _, field := range []string{"udp_timeout", "tc_priority", "auto_redirect_input_mark", "auto_redirect_output_mark", "auto_redirect_reset_mark", "auto_redirect_nfqueue", "iproute2_table_index", "iproute2_rule_index", "auto_redirect_iproute2_fallback_rule_index", "udp_mapping", "udp_filtering", "mtu", "stack"} {
+		if _, exists := fields[field]; exists {
+			t.Fatal("凭空输出原生默认字段", field)
 		}
 	}
 }
@@ -396,7 +259,7 @@ func TestEBPFEnablementAndDisabledPathProjection(t *testing.T) {
 		`{"type":"ebpf","tag":"netproxy-in","local":{"enabled":false,"data_plane":"cgroup","dns_mode":"off","include_uid":123},"shared":{"enabled":true,"interface":"wlan2"}}`,
 		`{"type":"ebpf","tag":"netproxy-in","local":{"enabled":true},"shared":{"enabled":true,"interface":"wlan2"}}`,
 	} {
-		config := fixture(t, "ebpf", raw, "")
+		config := fixture(t, raw)
 		native, _ := config.EBPFOptions()
 		local, shared := native.EffectiveEnablement()
 		built, err := config.BuildWithResolver(nil)
@@ -449,7 +312,7 @@ func TestEBPFEnablementAndDisabledPathProjection(t *testing.T) {
 		`{"fakeip_icmp":"legacy"}`,
 		`{"tc_priority":65536}`,
 	} {
-		config := fixture(t, "ebpf", "", "")
+		config := fixture(t, "")
 		config.EBPF = jsontext.Value(`{"type":"ebpf","tag":"netproxy-in",` + strings.TrimPrefix(invalid, "{"))
 		if _, err := config.EBPFOptions(); err == nil {
 			t.Fatalf("接受非法 eBPF 配置: %s", invalid)
@@ -461,7 +324,7 @@ func TestEBPFDataPlanesMatchRuntimeAndPreflight(t *testing.T) {
 	for _, localPlane := range []string{"", "socket_assign", "cgroup"} {
 		for _, sharedPlane := range []string{"", "socket_assign", "packet_rewrite"} {
 			t.Run(localPlane+"/"+sharedPlane, func(t *testing.T) {
-				config := fixture(t, "ebpf", `{"type":"ebpf","tag":"netproxy-in","local":{"enabled":true,"data_plane":"`+localPlane+`"},"shared":{"enabled":true,"interface":"wlan2","data_plane":"`+sharedPlane+`","default_interface":true}}`, "")
+				config := fixture(t, `{"type":"ebpf","tag":"netproxy-in","local":{"enabled":true,"data_plane":"`+localPlane+`"},"shared":{"enabled":true,"interface":"wlan2","data_plane":"`+sharedPlane+`","default_interface":true}}`)
 				before := string(config.EBPF)
 				native, err := config.EBPFOptions()
 				if err != nil {

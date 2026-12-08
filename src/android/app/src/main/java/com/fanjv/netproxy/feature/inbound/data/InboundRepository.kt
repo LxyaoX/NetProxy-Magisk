@@ -17,7 +17,7 @@ internal data class InboundSnapshot(
     val backend: String,
     val partitions: Map<String, ConfigSnapshot>,
     val status: ServiceStatusSnapshot?,
-    val native: Map<String, JsonObject> = partitions.filterKeys { it in setOf("ebpf", "tun") }.mapValues { (key, snapshot) ->
+    val native: Map<String, JsonObject> = partitions.filterKeys { it == "ebpf" }.mapValues { (key, snapshot) ->
         inboundJson.parseToJsonElement(snapshot.content).jsonObject.objectAt(key)
     }
 ) {
@@ -26,24 +26,21 @@ internal data class InboundSnapshot(
 
 internal data class InboundChoices(val interfaces: List<String>, val ruleSets: List<String>)
 internal data class InboundApplyResult(val revision: String, val status: ServiceStatusSnapshot)
-internal class InboundSwitchConfirmationRequired : IllegalStateException()
 
 internal fun ServiceStatusSnapshot.mayBeRunning(): Boolean =
     state !in setOf("stopped", "failed") || pid != null
-internal fun ServiceStatusSnapshot.requiresBackendSwitch(backend: String): Boolean =
-    mayBeRunning() && activeBackend != backend
 
 internal class InboundRepository(
     private val config: ConfigRepository,
     private val service: ServiceRepository
 ) {
     suspend fun load(): InboundSnapshot {
-        val partitions = listOf("backend", "root_policy", "ebpf", "tun").associateWith {
+        val partitions = listOf("backend", "root_policy", "ebpf").associateWith {
             config.readSnapshot("inbound/$it")
         }
         val backend = inboundJson.parseToJsonElement(partitions.getValue("backend").content)
             .jsonObject.textAt("backend")
-        check(backend in setOf("ebpf", "tun"))
+        check(backend == "ebpf")
         val status = service.status()
         return withContext(Dispatchers.Default) {
             InboundSnapshot(backend, partitions, status).also { check(it.rootPolicy in setOf("default", "include", "exclude")) }
@@ -60,21 +57,12 @@ internal class InboundRepository(
         return InboundChoices(interfaces, ruleSets)
     }
 
-    suspend fun requiresSwitchConfirmation(target: String, content: String): Boolean {
-        if (target !in setOf("inbound", "inbound/backend")) return false
-        val backend = inboundJson.parseToJsonElement(content).jsonObject.textAt("backend")
-        return service.status().requiresBackendSwitch(backend)
-    }
-
-    suspend fun apply(target: String, content: String, revision: String, confirmBackendSwitch: Boolean = false): InboundApplyResult {
+    suspend fun apply(target: String, content: String, revision: String): InboundApplyResult {
         require(revision.isNotBlank())
         val before = service.status()
         val requested = if (target in setOf("inbound", "inbound/backend")) {
             inboundJson.parseToJsonElement(content).jsonObject.textAt("backend")
         } else null
-        if (requested != null && before.requiresBackendSwitch(requested) && !confirmBackendSwitch) {
-            throw InboundSwitchConfirmationRequired()
-        }
         val result = config.apply(target, content, revision)
         val after = service.status()
         val expected = requested ?: before.configuredBackend

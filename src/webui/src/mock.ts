@@ -60,7 +60,7 @@ const MODULE_DOCUMENTS = [
 
 const CONFIG_DOCUMENTS = [
   { id: 'inbound', filename: 'inbound.json', category: 'inbound', editable: true },
-  ...['backend', 'root_policy', 'app', 'ebpf', 'tun'].map(section => ({
+  ...['backend', 'root_policy', 'app', 'ebpf'].map(section => ({
     id: `inbound/${section}`, filename: section, category: 'inbound', editable: true, section,
   })),
   { id: 'singbox/config.json', filename: 'config.json', category: 'config', editable: true },
@@ -269,7 +269,7 @@ function execute(args: string[]): CtlResult<unknown> {
     else if (document.category === 'inbound') content = { [document.filename]: INBOUND_CONFIG[document.filename as keyof typeof INBOUND_CONFIG] }
     else if (document.id === 'runtime/config.json') content = {
       ...STATIC_CONFIG,
-      inbounds: [INBOUND_CONFIG.backend === 'tun' ? INBOUND_CONFIG.tun : {
+      inbounds: [{
         ...INBOUND_CONFIG.ebpf,
         local: INBOUND_CONFIG.ebpf.local.enabled ? INBOUND_CONFIG.ebpf.local : { enabled: false },
         shared: INBOUND_CONFIG.ebpf.shared.enabled ? INBOUND_CONFIG.ebpf.shared : { enabled: false },

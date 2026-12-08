@@ -20,7 +20,7 @@ class ConfigurationWritesTest {
         val release = CompletableDeferred<Unit>()
         writes.launch("inbound/app", write = { started = true; release.await() })
         assertFalse(started)
-        val related = async { writes.await("inbound/tun") }
+        val related = async { writes.await("inbound/root_policy") }
         val unrelated = async { writes.await("singbox/config.json") }
         runCurrent()
         assertTrue(started)
@@ -49,7 +49,7 @@ class ConfigurationWritesTest {
         val writes = ConfigurationWrites(this)
         var confirmed = false
         writes.launch("inbound/backend", write = {}, afterWrite = {
-            writes.await("inbound/tun")
+            writes.await("inbound/root_policy")
             confirmed = true
         }).join()
         assertTrue(confirmed)

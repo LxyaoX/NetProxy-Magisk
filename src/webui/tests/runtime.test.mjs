@@ -126,7 +126,7 @@ test('模式补全仅使用配置列表，保留自定义名称和空格', () =>
 })
 
 test('入站帮助与补全只使用公共配置目标，诊断仍保留 ebpf status', () => {
-  const targets = ['inbound', 'inbound/backend', 'inbound/root_policy', 'inbound/app', 'inbound/ebpf', 'inbound/tun']
+  const targets = ['inbound', 'inbound/backend', 'inbound/root_policy', 'inbound/app', 'inbound/ebpf']
   for (const action of ['read', 'apply', 'validate']) {
     assert.deepEqual(complete(`config ${action} in`).candidates, targets)
     assert.ok(!complete(`config ${action} `).candidates.includes('ebpf'))
@@ -135,7 +135,6 @@ test('入站帮助与补全只使用公共配置目标，诊断仍保留 ebpf st
   assert.deepEqual(complete('config read runtime/co').candidates, ['runtime/config.json'])
   assert.deepEqual(complete('config apply runtime/').candidates, [])
   assert.deepEqual(complete('ebpf ').candidates, ['status'])
-  assert.deepEqual(complete('tun ').candidates, [])
   assert.match(COMMANDS.config.help, /不能用 \{\} 删除/)
   assert.match(COMMANDS.service.help, /active_backend.*ready.*PID\/API/)
 })
@@ -171,9 +170,9 @@ test('mock 同步单文件模板、分区与真实后端状态边界', () => {
   assert.equal(run('service', 'status').data.active_backend, null)
   assert.deepEqual(JSON.parse(run('config', 'read', 'inbound').data.content), defaults)
   assert.deepEqual(run('config', 'list').data.filter(item => item.category === 'inbound').map(item => item.id), [
-    'inbound', 'inbound/backend', 'inbound/root_policy', 'inbound/app', 'inbound/ebpf', 'inbound/tun',
+    'inbound', 'inbound/backend', 'inbound/root_policy', 'inbound/app', 'inbound/ebpf',
   ])
-  for (const section of ['backend', 'root_policy', 'app', 'ebpf', 'tun']) {
+  for (const section of ['backend', 'root_policy', 'app', 'ebpf']) {
     const result = run('config', 'read', `inbound/${section}`)
     assert.deepEqual(JSON.parse(result.data.content), { [section]: defaults[section] })
     assert.ok(result.data.revision)
@@ -181,7 +180,6 @@ test('mock 同步单文件模板、分区与真实后端状态边界', () => {
   assert.deepEqual(run('app', 'list').data, { enabled: false, mode: 'blacklist', proxy_apps: '', bypass_apps: '' })
   assert.equal(run('config', 'read', 'ebpf').ok, false)
   assert.equal(run('config', 'read', 'runtime/ebpf.json').ok, false)
-  assert.equal(run('tun', 'status').ok, false)
   assert.equal(run('ebpf', 'status').ok, true)
   assert.equal(run('config', 'read', 'runtime/config.json').ok, false)
   run('service', 'start')
@@ -190,7 +188,7 @@ test('mock 同步单文件模板、分区与真实后端状态边界', () => {
   const runtime = JSON.parse(run('config', 'read', 'runtime/config.json').data.content)
   assert.equal(runtime.inbounds.length, 1)
   assert.equal(runtime.inbounds[0].tag, 'netproxy-in')
-  assert.deepEqual(runtime.inbounds[0], defaults.backend === 'tun' ? defaults.tun : {
+  assert.deepEqual(runtime.inbounds[0], {
     ...defaults.ebpf,
     local: defaults.ebpf.local.enabled ? defaults.ebpf.local : { enabled: false },
     shared: defaults.ebpf.shared.enabled ? defaults.ebpf.shared : { enabled: false },

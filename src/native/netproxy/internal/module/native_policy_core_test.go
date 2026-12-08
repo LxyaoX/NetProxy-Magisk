@@ -113,7 +113,7 @@ func TestNativePolicyTargetCoreSelectionPersistsByGroup(t *testing.T) {
 		if err := os.MkdirAll(filepath.Dir(options.StateFile), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		if err := WriteServiceState(options.StateFile, "ready", int64(command.Process.Pid), identity/1000, time.Now().Unix(), "", ServiceIdentity{Backend: "tun", StartedAtMillis: identity}); err != nil {
+		if err := WriteServiceState(options.StateFile, "ready", int64(command.Process.Pid), identity/1000, time.Now().Unix(), "", ServiceIdentity{Backend: "ebpf", StartedAtMillis: identity}); err != nil {
 			t.Fatal(err)
 		}
 		check(identity)

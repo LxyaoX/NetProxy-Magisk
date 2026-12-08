@@ -93,7 +93,7 @@ internal fun InboundSettingsScreen(
     val commitOnLeave = rememberCommitOnLeave(viewModel::requestFlush)
     val commitAction = rememberCommitAction(viewModel::flush)
     val leave: () -> Unit = { commitOnLeave(onBack) }
-    BackHandler(enabled = !showField && state.pendingBackend == null && !showDraft &&
+    BackHandler(enabled = !showField && !showDraft &&
         (state.hasPendingChanges || state.isSaving)) { leave() }
     fun openField(field: FieldEdit) {
         if (!state.editable) return
@@ -170,15 +170,6 @@ internal fun InboundSettingsScreen(
                 ))
                 if (state.snapshot != null) {
                     groupedCardSection("general", { stringResource(R.string.inbound_general) }, (listOf(
-                        CardItem("backend") {
-                            OverlayDropdownPreference(
-                                title = stringResource(R.string.inbound_backend),
-                                items = listOf("eBPF", "TUN"),
-                                selectedIndex = if (state.backend == "tun") 1 else 0,
-                                enabled = enabled,
-                                onSelectedIndexChange = { viewModel.requestBackend(if (it == 1) "tun" else "ebpf") }
-                            )
-                        },
                         CardItem("root_policy") {
                             val policies = listOf("default", "include", "exclude")
                             OverlayDropdownPreference(
@@ -197,21 +188,8 @@ internal fun InboundSettingsScreen(
                                 onClick = { if (state.editable) commitAction { navigator.push(Route.Apps) } }
                             )
                         }
-                    ) + if (state.snapshot?.status?.requiresBackendSwitch(state.backend) == true) listOf(
-                        CardItem("apply_backend") {
-                            ArrowPreference(
-                                title = stringResource(R.string.inbound_apply_backend),
-                                summary = stringResource(R.string.inbound_restart_required),
-                                enabled = enabled,
-                                onClick = { viewModel.requestBackend(state.backend) }
-                            )
-                        }
-                    ) else emptyList()).withProgress(applyingField))
-                    if (state.backend == "ebpf") {
-                        ebpfForm(state.native, enabled, applyingField, advanced, { advanced = !advanced }, viewModel, ::openField)
-                    } else {
-                        tunForm(state.native, enabled, applyingField, advanced, { advanced = !advanced }, viewModel, ::openField)
-                    }
+                    )).withProgress(applyingField))
+                    ebpfForm(state.native, enabled, applyingField, advanced, { advanced = !advanced }, viewModel, ::openField)
                     if (state.choicesError) item("choices_error") {
                         Text(stringResource(R.string.inbound_choices_failed), Modifier.padding(14.dp))
                     }
@@ -261,12 +239,6 @@ internal fun InboundSettingsScreen(
                     role = DialogActionRole.Primary, onClick = { showDraft = false })
             }
         }
-    }
-    OverlayDialog(show = state.pendingBackend != null,
-        title = stringResource(R.string.inbound_switch_title), summary = stringResource(R.string.inbound_switch_warning),
-        onDismissRequest = viewModel::cancelBackendSwitch) {
-        DialogButtons(viewModel::cancelBackendSwitch, confirmLabel = stringResource(R.string.common_confirm),
-            confirm = viewModel::confirmBackendSwitch)
     }
     OverlayDialog(show = state.diagnostic != null, title = stringResource(R.string.ebpf_diagnostics),
         onDismissRequest = viewModel::dismissDiagnostic) {
@@ -358,44 +330,6 @@ private fun LazyListScope.ebpfForm(
     ).withProgress(applyingField))
 }
 
-private fun LazyListScope.tunForm(
-    native: JsonObject, enabled: Boolean, applyingField: String?, advanced: Boolean, toggleAdvanced: () -> Unit,
-    vm: InboundViewModel, edit: (FieldEdit) -> Unit
-) {
-    groupedCardSection("tun", { stringResource(R.string.tun_settings) }, listOf(
-        CardItem("dns_mode") {
-            NativeDropdown(R.string.tun_dns, native.tunDnsMode(),
-                listOf("hijack", "disabled", "native"),
-                listOf(R.string.ebpf_dns_mode_hijack, R.string.tun_dns_disabled, R.string.tun_dns_native),
-                enabled, selectableCount = 2) { vm.setField("dns_mode", JsonPrimitive(it)) }
-        },
-        CardItem("ipv6") {
-            SwitchPreference(title = stringResource(R.string.tun_ipv6), summary = stringResource(R.string.tun_ipv6_hint),
-                checked = native.listAt("address").any { ':' in it }, enabled = enabled, onCheckedChange = vm::setTunIpv6)
-        },
-        filterItem("include_interface", "exclude_interface", R.string.tun_interfaces, native, enabled, InputKind.Interface, edit),
-        textItem("route_exclude_address", R.string.tun_exclude_addresses, native, enabled, InputKind.Cidr, edit),
-        textItem("route_exclude_address_set", R.string.tun_exclude_rule_sets, native, enabled, InputKind.RuleSet, edit),
-        CardItem("strict_route") {
-            SwitchPreference(title = stringResource(R.string.tun_strict_route), summary = stringResource(R.string.tun_strict_route_hint),
-                checked = native.flagAt("strict_route"), enabled = enabled,
-                onCheckedChange = { vm.setField("strict_route", JsonPrimitive(it)) })
-        },
-        CardItem("advanced") {
-            SwitchPreference(title = stringResource(R.string.inbound_advanced), checked = advanced, onCheckedChange = { toggleAdvanced() })
-        }
-    ).withProgress(applyingField))
-    if (advanced) groupedCardSection("tun_advanced", { stringResource(R.string.inbound_advanced) }, listOf(
-        textItem("address", R.string.tun_address, native, enabled, InputKind.Cidr, edit),
-        textItem("interface_name", R.string.tun_interface_name, native, enabled, InputKind.Text, edit),
-        textItem("mtu", R.string.tun_mtu, native, enabled, InputKind.Number, edit),
-        textItem("udp_timeout", R.string.tun_udp_timeout, native, enabled, InputKind.Duration, edit),
-        textItem("route_address", R.string.tun_route_address, native, enabled, InputKind.Cidr, edit),
-        textItem("route_address_set", R.string.tun_route_rule_sets, native, enabled, InputKind.RuleSet, edit),
-        filterItem("include_mac_address", "exclude_mac_address", R.string.tun_mac, native, enabled, InputKind.Mac, edit)
-    ).withProgress(applyingField))
-}
-
 private fun List<CardItem>.withProgress(applyingField: String?) = map { preference ->
     CardItem(preference.key) {
         Box {
@@ -476,7 +410,7 @@ private fun FieldDialog(field: FieldEdit, state: InboundUiState, show: Boolean, 
             InputKind.Interface -> R.string.settings_hint_interfaces
             InputKind.RuleSet -> R.string.settings_hint_rule_sets
             InputKind.Ports -> R.string.settings_hint_ports
-            InputKind.Duration -> R.string.tun_udp_timeout_hint
+            InputKind.Duration -> R.string.inbound_duration_hint
             else -> R.string.value_label
         }
     }
@@ -503,7 +437,7 @@ private fun FieldDialog(field: FieldEdit, state: InboundUiState, show: Boolean, 
                     maxLines = if (compact) 1 else if (candidates.isNotEmpty()) 3 else 6,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp))
                 if (hint != R.string.value_label) {
-                    val help = stringResource(hint) + if (field.kind == InputKind.RuleSet) "\n" + stringResource(R.string.tun_rule_set_hint) else ""
+                    val help = stringResource(hint) + if (field.kind == InputKind.RuleSet) "\n" + stringResource(R.string.inbound_rule_set_hint) else ""
                     Text(help, Modifier.padding(horizontal = 24.dp),
                         style = MiuixTheme.textStyles.footnote2, color = colorScheme.onSurfaceVariantSummary)
                 }

@@ -20,7 +20,6 @@ type Config struct {
 	RootPolicy string         `json:"root_policy"`
 	App        AppPolicy      `json:"app"`
 	EBPF       jsontext.Value `json:"ebpf"`
-	TUN        jsontext.Value `json:"tun"`
 }
 
 type AppPolicy struct {
@@ -71,22 +70,16 @@ func Parse(content []byte) (Config, error) {
 	return config, nil
 }
 
-// Validate 不依赖当前 backend，保存未选分区时仍校验该分区；空 section 校验两者。
+// Validate 校验指定分区；空 section 校验受管入站。
 func Validate(content []byte, section string) error {
 	config, err := parseOuter(content)
 	if err != nil {
 		return err
 	}
-	if section != "" && section != "ebpf" && section != "tun" {
-		return validationError("inbound.section_invalid", "", "入站校验分区只能是 ebpf 或 tun")
+	if section != "" && section != "ebpf" {
+		return validationError("inbound.section_invalid", "", "入站校验分区只能是 ebpf")
 	}
-	if section != "" {
-		return config.validateSection(section)
-	}
-	if err := config.validateSection("ebpf"); err != nil {
-		return err
-	}
-	return config.validateSection("tun")
+	return config.validateSection("ebpf")
 }
 
 func parseOuter(content []byte) (Config, error) {
@@ -94,11 +87,13 @@ func parseOuter(content []byte) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	for _, field := range []string{"backend", "root_policy", "app", "ebpf", "tun"} {
+	for _, field := range []string{"backend", "root_policy", "app", "ebpf"} {
 		if _, exists := fields[field]; !exists {
 			return Config{}, validationError("inbound.field_required", field, "入站配置缺少必需字段: "+field)
 		}
 	}
+	// 旧版本保存的 tun 分区已移除，读取时直接丢弃，升级后无需手工清理。
+	delete(fields, "tun")
 	app, err := objectFields(fields["app"], "app")
 	if err != nil {
 		return Config{}, err
@@ -109,8 +104,12 @@ func parseOuter(content []byte) (Config, error) {
 			return Config{}, validationError("inbound.field_required", "app."+field, "应用策略缺少必需字段: "+field)
 		}
 	}
+	object, err := json.Marshal(fields, json.Deterministic(true))
+	if err != nil {
+		return Config{}, validationError("inbound.config_invalid", "inbound", "入站 JSON 配置无效: "+err.Error())
+	}
 	var config Config
-	if err := json.Unmarshal(content, &config, json.RejectUnknownMembers(true)); err != nil {
+	if err := json.Unmarshal(object, &config, json.RejectUnknownMembers(true)); err != nil {
 		return Config{}, validationError("inbound.config_invalid", "", "入站 JSON 配置无效: "+err.Error())
 	}
 	if err := config.validateOuter(); err != nil {
@@ -131,30 +130,25 @@ func objectFields(content []byte, field string) (map[string]jsontext.Value, erro
 }
 
 func (c Config) validateOuter() error {
-	if c.Backend != "ebpf" && c.Backend != "tun" {
-		return validationError("inbound.backend_invalid", "backend", "入站后端只能是 ebpf 或 tun")
+	if c.Backend != "ebpf" {
+		return validationError("inbound.backend_invalid", "backend", "入站后端只能是 ebpf")
 	}
 	if c.RootPolicy != "default" && c.RootPolicy != "include" && c.RootPolicy != "exclude" {
 		return validationError("inbound.root_policy_invalid", "root_policy", "Root 进程策略只能是 default、include 或 exclude")
 	}
-	for _, section := range []struct {
-		name string
-		raw  jsontext.Value
-	}{{"ebpf", c.EBPF}, {"tun", c.TUN}} {
-		fields, err := objectFields(section.raw, section.name)
-		if err != nil {
-			return err
-		}
-		var kind, tag string
-		if err := json.Unmarshal(fields["type"], &kind); err != nil {
-			return validationError("inbound.type_invalid", section.name+".type", "入站 type 必须匹配分区: "+section.name)
-		}
-		if err := json.Unmarshal(fields["tag"], &tag); err != nil {
-			return validationError("inbound.tag_invalid", section.name+".tag", "受管入站 tag 必须为 "+Tag)
-		}
-		if err := validateIdentity(kind, tag, section.name); err != nil {
-			return err
-		}
+	fields, err := objectFields(c.EBPF, "ebpf")
+	if err != nil {
+		return err
+	}
+	var kind, tag string
+	if err := json.Unmarshal(fields["type"], &kind); err != nil {
+		return validationError("inbound.type_invalid", "ebpf.type", "入站 type 必须匹配分区: ebpf")
+	}
+	if err := json.Unmarshal(fields["tag"], &tag); err != nil {
+		return validationError("inbound.tag_invalid", "ebpf.tag", "受管入站 tag 必须为 "+Tag)
+	}
+	if err := validateIdentity(kind, tag, "ebpf"); err != nil {
+		return err
 	}
 	if c.App.Mode != "blacklist" && c.App.Mode != "whitelist" {
 		return validationError("inbound.app_mode_invalid", "app.mode", "分应用代理模式只能是 blacklist 或 whitelist")
@@ -173,12 +167,6 @@ type ebpfInbound struct {
 	Type string `json:"type"`
 	Tag  string `json:"tag"`
 	option.EBPFInboundOptions
-}
-
-type tunInbound struct {
-	Type string `json:"type"`
-	Tag  string `json:"tag"`
-	option.TunInboundOptions
 }
 
 func (c Config) EBPFOptions() (option.EBPFInboundOptions, error) {
@@ -206,30 +194,6 @@ func (c Config) EBPFOptions() (option.EBPFInboundOptions, error) {
 	return native.EBPFInboundOptions, nil
 }
 
-func (c Config) TUNOptions() (option.TunInboundOptions, error) {
-	fields, err := objectFields(c.TUN, "tun")
-	if err != nil {
-		return option.TunInboundOptions{}, err
-	}
-	// 上游结构仍留有已移除字段，不能因具体 options 能解码就重新接受旧别名。
-	for _, field := range []string{"stack", "gso", "inet4_address", "inet6_address", "inet4_route_address", "inet6_route_address", "inet4_route_exclude_address", "inet6_route_exclude_address", "endpoint_independent_nat", "sniff", "sniff_override_destination", "sniff_timeout", "domain_strategy", "udp_disable_domain_unmapping"} {
-		if _, exists := fields[field]; exists {
-			return option.TunInboundOptions{}, validationError("tun.legacy_field", "tun."+field, "TUN 不支持已移除的原生字段: "+field)
-		}
-	}
-	var native tunInbound
-	if err := unmarshalNative(c.TUN, &native); err != nil {
-		return option.TunInboundOptions{}, validationError("inbound.native_invalid", "tun", "TUN 原生配置无效: "+err.Error())
-	}
-	if err := validateIdentity(native.Type, native.Tag, "tun"); err != nil {
-		return option.TunInboundOptions{}, err
-	}
-	if err := validateTUN(native.TunInboundOptions); err != nil {
-		return option.TunInboundOptions{}, err
-	}
-	return native.TunInboundOptions, nil
-}
-
 func validateIdentity(kind, tag, section string) error {
 	if kind != section {
 		return validationError("inbound.type_invalid", section+".type", "入站 type 必须匹配分区: "+section)
@@ -241,32 +205,22 @@ func validateIdentity(kind, tag, section string) error {
 }
 
 func (c Config) validateSection(section string) error {
-	switch section {
-	case "ebpf":
-		native, err := c.EBPFOptions()
-		if err != nil {
-			return err
-		}
-		local, _ := native.EffectiveEnablement()
-		if local {
-			if err := c.validateRootUsers(native.Local.IncludeAndroidUser); err != nil {
-				return err
-			}
-		}
-		if local && c.App.Enabled {
-			return validateAppFilters(native.Local.IncludeAndroidUser, native.Local.IncludePackage, native.Local.ExcludePackage)
-		}
-	case "tun":
-		native, err := c.TUNOptions()
-		if err != nil {
-			return err
-		}
-		if err := c.validateRootUsers(native.IncludeAndroidUser); err != nil {
-			return err
-		}
-		if c.App.Enabled {
-			return validateAppFilters(native.IncludeAndroidUser, native.IncludePackage, native.ExcludePackage)
-		}
+	if section != "" && section != "ebpf" {
+		return validationError("inbound.section_invalid", "", "入站校验分区只能是 ebpf")
+	}
+	native, err := c.EBPFOptions()
+	if err != nil {
+		return err
+	}
+	local, _ := native.EffectiveEnablement()
+	if !local {
+		return nil
+	}
+	if err := c.validateRootUsers(native.Local.IncludeAndroidUser); err != nil {
+		return err
+	}
+	if c.App.Enabled {
+		return validateAppFilters(native.Local.IncludeAndroidUser, native.Local.IncludePackage, native.Local.ExcludePackage)
 	}
 	return nil
 }

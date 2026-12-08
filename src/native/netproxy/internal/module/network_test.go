@@ -100,65 +100,61 @@ func TestConfiguredNetworkDisabledSkipsReader(t *testing.T) {
 
 func TestNetworkTargetCoreDNSCheck(t *testing.T) {
 	core := targetCoreBinary(t)
-	for _, backend := range []string{"ebpf", "tun"} {
-		for _, mode := range []string{"Rule", "Direct"} {
-			t.Run(backend+"/"+mode, func(t *testing.T) {
-				config, err := inbound.Parse([]byte(testInboundConfig))
-				if err != nil {
-					t.Fatal(err)
-				}
-				config.Backend = backend
-				content, err := json.Marshal(config, json.Deterministic(true))
-				if err != nil {
-					t.Fatal(err)
-				}
-				options, _ := targetCoreFixture(t, core, content)
-				var document map[string]any
-				if err := json.Unmarshal([]byte(targetCoreStaticConfig), &document); err != nil {
-					t.Fatal(err)
-				}
-				document["experimental"].(map[string]any)["clash_api"].(map[string]any)["default_mode"] = mode
-				route := document["route"].(map[string]any)
-				route["rules"] = append([]any{map[string]any{"clash_mode": "Direct", "action": "route", "outbound": "direct"}}, route["rules"].([]any)...)
-				content, err = json.Marshal(document, json.Deterministic(true))
-				if err != nil {
-					t.Fatal(err)
-				}
-				targetCoreWrite(t, paths.SingBoxConfig(options.SingBoxDir), content)
-				prepared, err := Check(t.Context(), options)
-				if err != nil {
-					t.Fatal(err)
-				}
-				effective, err := config.WithDNSBypass(mode == "Direct")
-				if err != nil {
-					t.Fatal(err)
-				}
-				wanted, err := effective.DNSState()
-				if err != nil {
-					t.Fatal(err)
-				}
-				got, err := inbound.RuntimeDNSState(targetCoreRead(t, prepared.Config))
-				if err != nil || got != wanted {
-					t.Fatalf("运行时 DNS 不符: %+v %+v %v", got, wanted, err)
-				}
-				if prepared.Network == nil || prepared.Network.DesiredMode != mode {
-					t.Fatalf("未冻结启动模式: %+v", prepared)
-				}
-			})
-		}
+	for _, mode := range []string{"Rule", "Direct"} {
+		t.Run(mode, func(t *testing.T) {
+			config, err := inbound.Parse([]byte(testInboundConfig))
+			if err != nil {
+				t.Fatal(err)
+			}
+			content, err := json.Marshal(config, json.Deterministic(true))
+			if err != nil {
+				t.Fatal(err)
+			}
+			options, _ := targetCoreFixture(t, core, content)
+			var document map[string]any
+			if err := json.Unmarshal([]byte(targetCoreStaticConfig), &document); err != nil {
+				t.Fatal(err)
+			}
+			document["experimental"].(map[string]any)["clash_api"].(map[string]any)["default_mode"] = mode
+			route := document["route"].(map[string]any)
+			route["rules"] = append([]any{map[string]any{"clash_mode": "Direct", "action": "route", "outbound": "direct"}}, route["rules"].([]any)...)
+			content, err = json.Marshal(document, json.Deterministic(true))
+			if err != nil {
+				t.Fatal(err)
+			}
+			targetCoreWrite(t, paths.SingBoxConfig(options.SingBoxDir), content)
+			prepared, err := Check(t.Context(), options)
+			if err != nil {
+				t.Fatal(err)
+			}
+			effective, err := config.WithDNSBypass(mode == "Direct")
+			if err != nil {
+				t.Fatal(err)
+			}
+			wanted, err := effective.DNSState()
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := inbound.RuntimeDNSState(targetCoreRead(t, prepared.Config))
+			if err != nil || got != wanted {
+				t.Fatalf("运行时 DNS 不符: %+v %+v %v", got, wanted, err)
+			}
+			if prepared.Network == nil || prepared.Network.DesiredMode != mode {
+				t.Fatalf("未冻结启动模式: %+v", prepared)
+			}
+		})
 	}
 }
 
 func TestNetworkDNSReloadOnlyForParameterChanges(t *testing.T) {
-	for _, backend := range []string{"ebpf", "tun"} {
-		t.Run(backend, func(t *testing.T) {
+	{
+		t.Run("ebpf", func(t *testing.T) {
 			options := newTestOptions(t.TempDir())
 			writeModeConfig(t, options, "Rule")
 			original, err := inbound.Parse([]byte(testInboundConfig))
 			if err != nil {
 				t.Fatal(err)
 			}
-			original.Backend = backend
 			if err := os.MkdirAll(filepath.Dir(options.InboundConfig), 0700); err != nil {
 				t.Fatal(err)
 			}

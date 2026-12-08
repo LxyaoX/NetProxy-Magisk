@@ -23,6 +23,5 @@ data class SingBoxDocumentSaveResult(
     val errorMessage: String? = null,
     val restored: Boolean = false,
     val revision: String = "",
-    val confirmationRequired: Boolean = false,
     val errorCode: String = "",
 )

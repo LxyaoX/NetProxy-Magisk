@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
-	"strings"
 	"testing"
 	"time"
 
@@ -46,18 +45,18 @@ func TestProbeEBPFReport(t *testing.T) {
 		raw, fail                   bool
 	}{
 		{"passed", "ebpf", "preflight_passed", "", false, false},
-		{"tun", "tun", "preflight_passed", "", false, false},
-		{"raw", "tun", "preflight_passed", "", true, false},
+		{"cache-only", "ebpf", "preflight_passed", "", false, false},
+		{"raw", "ebpf", "preflight_passed", "", true, false},
 		{"unsupported", "ebpf", "unsupported", "ebpf.unsupported", false, true},
-		{"inconclusive", "tun", "inconclusive", "ebpf.unsupported", false, false},
+		{"inconclusive", "ebpf", "inconclusive", "ebpf.unsupported", false, false},
 		{"nonzero", "ebpf", "preflight_passed", "ebpf.unsupported", false, true},
 		{"unsupported-raw", "ebpf", "unsupported", "ebpf.unsupported", true, true},
-		{"invalid", "tun", "supported", "ebpf.status_invalid", false, false},
-		{"invalid-nonzero", "tun", "supported", "ebpf.status_invalid", false, true},
+		{"invalid", "ebpf", "supported", "ebpf.status_invalid", false, false},
+		{"invalid-nonzero", "ebpf", "supported", "ebpf.status_invalid", false, true},
 		{"invalid-raw", "ebpf", "supported", "ebpf.status_invalid", true, true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			config := strings.Replace(testInboundConfig, `"backend": "ebpf"`, `"backend": "`+test.backend+`"`, 1)
+			config := testInboundConfig
 			if err := os.WriteFile(options.InboundConfig, []byte(config), 0o600); err != nil {
 				t.Fatal(err)
 			}

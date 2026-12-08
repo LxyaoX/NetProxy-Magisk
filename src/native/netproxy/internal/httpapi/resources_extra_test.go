@@ -246,7 +246,7 @@ func TestResourcesLogsReuseRedactionAndStableEntries(t *testing.T) {
 
 func TestResourcesEBPFDiagnosticRequiresKnownMode(t *testing.T) {
 	server := resourceFixture(t)
-	for _, body := range []string{`{"mode":"tun"}`, `{"mode":""}`, `{"raw":"true"}`, `{"binary":"/bin/sh"}`} {
+	for _, body := range []string{`{"mode":"legacy"}`, `{"mode":""}`, `{"raw":"true"}`, `{"binary":"/bin/sh"}`} {
 		response, result := resourceRequest(t, server, "POST", "/api/v1/diagnostics/ebpf", body)
 		if response.Code != http.StatusBadRequest || result.Code != "usage.invalid" {
 			t.Fatalf("诊断接受了非法参数: %s", response.Body.String())
@@ -254,7 +254,7 @@ func TestResourcesEBPFDiagnosticRequiresKnownMode(t *testing.T) {
 	}
 	response, result := resourceRequest(t, server, "POST", "/api/v1/diagnostics/ebpf", `{"mode":"configured"}`)
 	if response.Code == http.StatusOK || result.Code != "ebpf.status_invalid" {
-		t.Fatalf("TUN 下没有执行 eBPF 预检: %s", response.Body.String())
+		t.Fatalf("没有执行 eBPF 预检: %s", response.Body.String())
 	}
 	if strings.Contains(string(result.Data), `"content":"{`) {
 		t.Fatalf("普通诊断返回了原始 JSON: %s", result.Data)

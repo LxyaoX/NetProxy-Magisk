@@ -3,6 +3,13 @@
 This page lists stable releases published on GitHub Releases, newest first. Nightly Pre-releases are not included.
 Earlier releases are documented in the [Chinese changelog](/changelog).
 
+## Unreleased
+
+### Inbound
+
+- Removed the TUN inbound backend together with its manager form, backend switching flow, `inbound/tun` config partition, CLI target, tests and documentation. The managed inbound is now eBPF only.
+- `backend` in `inbound.json` accepts only `ebpf`. A `tun` partition written by an older version is dropped on read, so no manual cleanup is needed after upgrading.
+
 ## Version 8.8.0 (2026-12-08)
 
 ### Core

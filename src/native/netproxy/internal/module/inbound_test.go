@@ -18,7 +18,7 @@ import (
 	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/inbound"
 )
 
-func inboundApplyFixture(t *testing.T, backend string, running bool) (Options, []byte, map[string]string, *bool) {
+func inboundApplyFixture(t *testing.T, running bool) (Options, []byte, map[string]string, *bool) {
 	t.Helper()
 	options, destination, _, runtimeContent := configApplyOptions(t)
 	isolateConfigApplyHooks(t, running)
@@ -36,7 +36,7 @@ func inboundApplyFixture(t *testing.T, backend string, running bool) (Options, [
 	if err := os.WriteFile(destination, []byte(`{"route":{"auto_detect_interface":true},"inbounds":[{"type":"mixed","tag":"user-mixed","listen":"127.0.0.1","listen_port":1080}]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	content := []byte(strings.Replace(testInboundConfig, `"backend": "ebpf"`, `"backend": "`+backend+`"`, 1))
+	content := []byte(testInboundConfig)
 	if err := os.WriteFile(options.InboundConfig, content, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +54,7 @@ func inboundDisk(t *testing.T, options Options) []byte {
 
 func TestAppUpdateRecoversInboundBeforeReadingLatestPolicy(t *testing.T) {
 	fakeAndroidPackages(t)
-	options, _, runtimeContent, _ := inboundApplyFixture(t, "ebpf", false)
+	options, _, runtimeContent, _ := inboundApplyFixture(t, false)
 	_, err := beginConfigApply(options, options.InboundConfig)
 	if err != nil {
 		t.Fatal(err)
@@ -108,7 +108,7 @@ func assertInboundJournalAbsent(t *testing.T, options Options) {
 	}
 }
 
-func assertInboundRuntimeBackend(t *testing.T, options Options, backend string) {
+func assertInboundRuntimeBackend(t *testing.T, options Options) {
 	t.Helper()
 	content, err := os.ReadFile(filepath.Join(options.RuntimeDir, "config.json"))
 	if err != nil {
@@ -125,22 +125,22 @@ func assertInboundRuntimeBackend(t *testing.T, options Options, backend string) 
 	}
 	count := 0
 	for _, entry := range runtime.Inbounds {
-		if entry.Tag == inbound.Tag && entry.Type == backend {
+		if entry.Tag == inbound.Tag && entry.Type == "ebpf" {
 			count++
 		}
 	}
 	if count != 1 || len(runtime.Inbounds) != 2 || runtime.Inbounds[0].Tag != "user-mixed" {
-		t.Fatalf("实际 runtime 后端不匹配或用户入站丢失: %s", content)
+		t.Fatalf("实际运行时入站不匹配或用户入站丢失: %s", content)
 	}
 }
 
 func TestInboundConfigTargetsAndPartitionRevisions(t *testing.T) {
-	options, original, runtimeContent, _ := inboundApplyFixture(t, "ebpf", false)
+	options, original, runtimeContent, _ := inboundApplyFixture(t, false)
 	documents, err := ListConfigs(options)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, target := range []string{"inbound", "inbound/backend", "inbound/root_policy", "inbound/app", "inbound/ebpf", "inbound/tun", "runtime/config.json"} {
+	for _, target := range []string{"inbound", "inbound/backend", "inbound/root_policy", "inbound/app", "inbound/ebpf", "runtime/config.json"} {
 		index := slices.IndexFunc(documents, func(document ConfigDocument) bool { return document.ID == target })
 		if index < 0 || documents[index].Editable == strings.HasPrefix(target, "runtime/") {
 			t.Fatalf("配置目标缺失或权限错误: %s", target)
@@ -153,31 +153,31 @@ func TestInboundConfigTargetsAndPartitionRevisions(t *testing.T) {
 			t.Fatal("分区没有共享事实源", path)
 		}
 	}
-	for _, target := range []string{"ebpf", "inbound/unknown", "runtime/ebpf.json"} {
+	for _, target := range []string{"ebpf", "inbound/tun", "inbound/unknown", "runtime/ebpf.json"} {
 		if _, err := ResolveConfig(options, target); err == nil {
 			t.Fatalf("接受旧目标或非法分区: %s", target)
 		}
 	}
 	full, _ := ReadConfig(options, "inbound")
 	ebpf, _ := ReadConfig(options, "inbound/ebpf")
-	tun, _ := ReadConfig(options, "inbound/tun")
+	root, _ := ReadConfig(options, "inbound/root_policy")
 	appBefore, _ := configObject(original)
 	ebpfSource := writeSectionSource(t, `{"ebpf":{"type":"ebpf","tag":"netproxy-in","local":{"enabled":true,"data_plane":"socket_assign","dns_mode":"off"},"shared":{"enabled":false}}}`)
 	first, err := ApplyConfig(t.Context(), options, "inbound/ebpf", ebpfSource, false, ebpf["revision"])
 	if err != nil {
 		t.Fatal(err)
 	}
-	tunSource := writeSectionSource(t, `{"tun":{"type":"tun","tag":"netproxy-in","interface_name":"saved-tun","address":["172.19.0.1/30"],"auto_route":true,"auto_redirect":true,"strict_route":true}}`)
-	second, err := ApplyConfig(t.Context(), options, "inbound/tun", tunSource, false, tun["revision"])
+	rootSource := writeSectionSource(t, `{"root_policy":"exclude"}`)
+	second, err := ApplyConfig(t.Context(), options, "inbound/root_policy", rootSource, false, root["revision"])
 	if err != nil {
 		t.Fatalf("不同分区的旧 revision 不应冲突: %v", err)
 	}
 	saved := inboundDisk(t, options)
 	object, _ := configObject(saved)
-	if !bytes.Contains(object["ebpf"], []byte(`"socket_assign"`)) || !bytes.Contains(object["tun"], []byte(`"saved-tun"`)) || !inboundJSONEqual(object["app"], appBefore["app"]) {
+	if !bytes.Contains(object["ebpf"], []byte(`"socket_assign"`)) || !bytes.Contains(object["root_policy"], []byte(`"exclude"`)) || !inboundJSONEqual(object["app"], appBefore["app"]) {
 		t.Fatalf("分区保存覆盖其他内容: %s", saved)
 	}
-	for _, test := range []struct{ target, revision string }{{"inbound/ebpf", first}, {"inbound/tun", second}} {
+	for _, test := range []struct{ target, revision string }{{"inbound/ebpf", first}, {"inbound/root_policy", second}} {
 		read, err := ReadConfig(options, test.target)
 		if err != nil || read["revision"] != test.revision {
 			t.Fatal(read, err)
@@ -189,11 +189,11 @@ func TestInboundConfigTargetsAndPartitionRevisions(t *testing.T) {
 	if _, err := ApplyConfig(t.Context(), options, "inbound", writeSectionSource(t, string(original)), false, full["revision"]); !errors.Is(err, ErrConfigConflict) {
 		t.Fatal("整份旧 revision 未拒绝", err)
 	}
-	if _, err := ApplyConfig(t.Context(), options, "runtime/config.json", tunSource, false, ""); err == nil {
+	if _, err := ApplyConfig(t.Context(), options, "runtime/config.json", ebpfSource, false, ""); err == nil {
 		t.Fatal("允许修改 runtime")
 	}
-	for _, fragment := range []string{`{}`, `{"tun":null}`, `{"tun":{},"ebpf":{}}`} {
-		if _, err := ApplyConfig(t.Context(), options, "inbound/tun", writeSectionSource(t, fragment), false, ""); err == nil {
+	for _, fragment := range []string{`{}`, `{"ebpf":null}`, `{"ebpf":{},"root_policy":"default"}`} {
+		if _, err := ApplyConfig(t.Context(), options, "inbound/ebpf", writeSectionSource(t, fragment), false, ""); err == nil {
 			t.Fatal("允许删除或混写必需分区", fragment)
 		}
 	}
@@ -205,593 +205,168 @@ func TestInboundConfigTargetsAndPartitionRevisions(t *testing.T) {
 }
 
 func TestAppPartitionAppliesOnlyEffectiveChangesAndRollsBackFailures(t *testing.T) {
-	for _, backend := range []string{"ebpf", "tun"} {
-		t.Run(backend, func(t *testing.T) {
-			options, original, _, _ := inboundApplyFixture(t, backend, true)
-			if backend == "ebpf" {
-				object, _ := configObject(original)
-				object["ebpf"] = []byte(`{"type":"ebpf","tag":"netproxy-in","local":{"enabled":true},"shared":{"enabled":false}}`)
-				content, _ := json.Marshal(object, json.Deterministic(true))
-				if err := os.WriteFile(options.InboundConfig, content, 0o600); err != nil {
-					t.Fatal(err)
-				}
-			}
-			reloads := 0
-			configReload = func(context.Context, Options) error { reloads++; return nil }
-			snapshot, _ := ReadConfig(options, "inbound/app")
-			source := writeSectionSource(t, `{"app":{"enabled":true,"mode":"whitelist","proxy_apps":[],"bypass_apps":[]}}`)
-			revision, err := ApplyConfig(t.Context(), options, "inbound/app", source, false, snapshot["revision"])
-			if err != nil || reloads != 1 {
-				t.Fatal("有效应用策略没有自动 reload", reloads, err)
-			}
-			saved := inboundDisk(t, options)
-			if _, err := ApplyConfig(t.Context(), options, "inbound/app", source, false, revision); err != nil || reloads != 1 {
-				t.Fatal("相同策略仍 reload", reloads, err)
-			}
-			if _, err := ApplyConfig(t.Context(), options, "inbound/app", source, false, snapshot["revision"]); !errors.Is(err, ErrConfigConflict) {
-				t.Fatal("过期 app revision 没有拒绝", err)
-			}
-			failure := errors.New("模拟应用策略 reload 失败")
-			configReload = func(context.Context, Options) error { return failure }
-			configStop = func(context.Context, Options) error { return nil }
-			configRestoreReload = func(context.Context, Options, configApplyJournal) error { return nil }
-			if _, err := ApplyConfig(t.Context(), options, "inbound/app", writeSectionSource(t, `{"app":{"enabled":false,"mode":"blacklist","proxy_apps":[],"bypass_apps":[]}}`), false, revision); !errors.Is(err, failure) {
-				t.Fatal("reload 错误丢失", err)
-			}
-			if !bytes.Equal(saved, inboundDisk(t, options)) {
-				t.Fatal("reload 失败未回滚应用策略")
-			}
-			assertInboundJournalAbsent(t, options)
-		})
+	options, _, _, _ := inboundApplyFixture(t, true)
+	reloads := 0
+	configReload = func(context.Context, Options) error { reloads++; return nil }
+	snapshot, _ := ReadConfig(options, "inbound/app")
+	source := writeSectionSource(t, `{"app":{"enabled":true,"mode":"whitelist","proxy_apps":[],"bypass_apps":[]}}`)
+	revision, err := ApplyConfig(t.Context(), options, "inbound/app", source, false, snapshot["revision"])
+	if err != nil || reloads != 1 {
+		t.Fatal("有效应用策略没有自动 reload", reloads, err)
 	}
+	saved := inboundDisk(t, options)
+	if _, err := ApplyConfig(t.Context(), options, "inbound/app", source, false, revision); err != nil || reloads != 1 {
+		t.Fatal("相同策略仍 reload", reloads, err)
+	}
+	if _, err := ApplyConfig(t.Context(), options, "inbound/app", source, false, snapshot["revision"]); !errors.Is(err, ErrConfigConflict) {
+		t.Fatal("过期 app revision 没有拒绝", err)
+	}
+	failure := errors.New("模拟应用策略 reload 失败")
+	configReload = func(context.Context, Options) error { return failure }
+	configStop = func(context.Context, Options) error { return nil }
+	configRestoreReload = func(context.Context, Options, configApplyJournal) error { return nil }
+	if _, err := ApplyConfig(t.Context(), options, "inbound/app", writeSectionSource(t, `{"app":{"enabled":false,"mode":"blacklist","proxy_apps":[],"bypass_apps":[]}}`), false, revision); !errors.Is(err, failure) {
+		t.Fatal("reload 错误丢失", err)
+	}
+	if !bytes.Equal(saved, inboundDisk(t, options)) {
+		t.Fatal("reload 失败未回滚应用策略")
+	}
+	assertInboundJournalAbsent(t, options)
 }
 
 func TestRootPartitionUsesIndependentRevisionAndTransaction(t *testing.T) {
-	for _, backend := range []string{"ebpf", "tun"} {
-		t.Run(backend, func(t *testing.T) {
-			options, original, _, _ := inboundApplyFixture(t, backend, true)
-			reloads := 0
-			configReload = func(context.Context, Options) error { reloads++; return nil }
-			snapshot, err := ReadConfig(options, "inbound/root_policy")
-			if err != nil {
-				t.Fatal(err)
-			}
-			app, _ := ReadConfig(options, "inbound/app")
-			revision, err := ApplyConfig(t.Context(), options, "inbound/root_policy", writeSectionSource(t, `{"root_policy":"exclude"}`), false, snapshot["revision"])
-			if err != nil || reloads != 1 {
-				t.Fatal("Root 有效变化未应用", reloads, err)
-			}
-			after, _ := ReadConfig(options, "inbound/app")
-			if !reflect.DeepEqual(app, after) {
-				t.Fatal("Root 变化影响应用分区 revision")
-			}
-			before, _ := configObject(original)
-			current, _ := configObject(inboundDisk(t, options))
-			for _, field := range []string{"backend", "app", "ebpf", "tun"} {
-				var beforeValue, afterValue any
-				if err := json.Unmarshal(before[field], &beforeValue); err != nil {
-					t.Fatal(err)
-				}
-				if err := json.Unmarshal(current[field], &afterValue); err != nil {
-					t.Fatal(err)
-				}
-				if !reflect.DeepEqual(beforeValue, afterValue) {
-					t.Fatal("Root 保存修改其他分区", field)
-				}
-			}
-			if _, err := ApplyConfig(t.Context(), options, "inbound/root_policy", writeSectionSource(t, `{"root_policy":"exclude"}`), false, revision); err != nil || reloads != 1 {
-				t.Fatal("相同 Root 策略仍 reload", err)
-			}
-			if _, err := ApplyConfig(t.Context(), options, "inbound/root_policy", writeSectionSource(t, `{"root_policy":"include"}`), false, snapshot["revision"]); !errors.Is(err, ErrConfigConflict) {
-				t.Fatal("未拒绝过期 Root revision", err)
-			}
-			for _, invalid := range []string{`{}`, `{"root_policy":null}`, `{"root_policy":"other"}`, `{"root_policy":"default","app":{}}`} {
-				if _, err := ApplyConfig(t.Context(), options, "inbound/root_policy", writeSectionSource(t, invalid), false, revision); err == nil {
-					t.Fatal("接受非法 Root 分区", invalid)
-				}
-			}
-			saved := inboundDisk(t, options)
-			failure := errors.New("模拟 Root 策略 reload 失败")
-			configReload = func(context.Context, Options) error { return failure }
-			configStop = func(context.Context, Options) error { return nil }
-			configRestoreReload = func(context.Context, Options, configApplyJournal) error { return nil }
-			if _, err := ApplyConfig(t.Context(), options, "inbound/root_policy", writeSectionSource(t, `{"root_policy":"default"}`), false, revision); !errors.Is(err, failure) {
-				t.Fatal("Root 应用错误丢失", err)
-			}
-			if !bytes.Equal(saved, inboundDisk(t, options)) {
-				t.Fatal("Root 应用失败未回滚")
-			}
-			assertInboundJournalAbsent(t, options)
-		})
+	options, original, _, _ := inboundApplyFixture(t, true)
+	reloads := 0
+	configReload = func(context.Context, Options) error { reloads++; return nil }
+	snapshot, err := ReadConfig(options, "inbound/root_policy")
+	if err != nil {
+		t.Fatal(err)
 	}
-}
-
-func TestRootPartitionDoesNotStartOrReloadInactivePolicy(t *testing.T) {
-	for _, backend := range []string{"ebpf", "tun", "shared"} {
-		selected := backend
-		if backend == "shared" {
-			selected = "ebpf"
-		}
-		options, original, runtimeContent, _ := inboundApplyFixture(t, selected, backend == "shared")
-		if backend == "shared" {
-			object, _ := configObject(original)
-			object["ebpf"] = []byte(`{"type":"ebpf","tag":"netproxy-in","local":{"enabled":false},"shared":{"enabled":true,"interface":"ap0"}}`)
-			content, _ := json.Marshal(object, json.Deterministic(true))
-			if err := os.WriteFile(options.InboundConfig, content, 0o600); err != nil {
-				t.Fatal(err)
-			}
-		}
-		snapshot, err := ReadConfig(options, "inbound/root_policy")
-		if err != nil {
+	app, _ := ReadConfig(options, "inbound/app")
+	revision, err := ApplyConfig(t.Context(), options, "inbound/root_policy", writeSectionSource(t, `{"root_policy":"exclude"}`), false, snapshot["revision"])
+	if err != nil || reloads != 1 {
+		t.Fatal("Root 有效变化未应用", reloads, err)
+	}
+	after, _ := ReadConfig(options, "inbound/app")
+	if !reflect.DeepEqual(app, after) {
+		t.Fatal("Root 变化影响应用分区 revision")
+	}
+	before, _ := configObject(original)
+	current, _ := configObject(inboundDisk(t, options))
+	for _, field := range []string{"backend", "app", "ebpf"} {
+		var beforeValue, afterValue any
+		if err := json.Unmarshal(before[field], &beforeValue); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := ApplyConfig(t.Context(), options, "inbound/root_policy", writeSectionSource(t, `{"root_policy":"exclude"}`), false, snapshot["revision"]); err != nil {
+		if err := json.Unmarshal(current[field], &afterValue); err != nil {
 			t.Fatal(err)
 		}
-		assertRuntimeContent(t, options, runtimeContent)
-		assertInboundJournalAbsent(t, options)
-	}
-}
-
-func TestInboundUnselectedSaveDoesNotReload(t *testing.T) {
-	for _, backend := range []string{"ebpf", "tun"} {
-		t.Run(backend, func(t *testing.T) {
-			options, original, runtimeContent, alive := inboundApplyFixture(t, backend, true)
-			target := "inbound/tun"
-			source := `{"tun":{"type":"tun","tag":"netproxy-in","interface_name":"saved-tun","address":"172.19.0.1/30","auto_route":true,"auto_redirect":true}}`
-			if backend == "tun" {
-				target = "inbound/ebpf"
-				source = `{"ebpf":{"type":"ebpf","tag":"netproxy-in","local":{"enabled":true,"data_plane":"socket_assign"},"shared":{"enabled":false}}}`
-			}
-			configJournalWrite = func(path string, content []byte, mode os.FileMode) error {
-				var journal configApplyJournal
-				if err := json.Unmarshal(content, &journal); err != nil {
-					return err
-				}
-				if journal.Phase != "prepared" && journal.Action != "none" {
-					t.Fatalf("未选分区触发运行事务: %#v", journal)
-				}
-				return writeConfigAtomic(path, content, mode)
-			}
-			if _, err := ApplyConfig(t.Context(), options, target, writeSectionSource(t, source), true, ""); err != nil {
-				t.Fatal(err)
-			}
-			if !bytes.Equal(original, inboundDisk(t, options)) {
-				t.Fatal("validateOnly 修改了持久模板")
-			}
-			assertInboundJournalAbsent(t, options)
-			if _, err := ApplyConfig(t.Context(), options, target, writeSectionSource(t, source), false, ""); err != nil {
-				t.Fatal(err)
-			}
-			if bytes.Equal(original, inboundDisk(t, options)) || !*alive {
-				t.Fatal("未保存分区或扰动运行状态")
-			}
-			config, err := inbound.Load(options.InboundConfig)
-			if err != nil || config.Backend != backend {
-				t.Fatal(config, err)
-			}
-			assertRuntimeContent(t, options, runtimeContent)
-			assertInboundJournalAbsent(t, options)
-		})
-	}
-}
-
-func TestInboundBackendSwitchRunningAndStopped(t *testing.T) {
-	for _, oldBackend := range []string{"ebpf", "tun"} {
-		newBackend := "tun"
-		if oldBackend == "tun" {
-			newBackend = "ebpf"
-		}
-		for _, running := range []bool{false, true} {
-			t.Run(fmt.Sprintf("%s-to-%s/running=%t", oldBackend, newBackend, running), func(t *testing.T) {
-				options, original, runtimeContent, alive := inboundApplyFixture(t, oldBackend, running)
-				var events []string
-				configStop = func(ctx context.Context, locked Options) error {
-					events = append(events, "stop")
-					if !bytes.Equal(original, inboundDisk(t, locked)) {
-						t.Fatal("停旧实例前已经替换配置")
-					}
-					assertRuntimeContent(t, locked, runtimeContent)
-					journal := inboundJournal(t, locked)
-					if journal.Action != "switch" || journal.Phase != "switch_started" || !journal.WasRunning || journal.Backend != oldBackend {
-						t.Fatal(journal)
-					}
-					*alive = false
-					return nil
-				}
-				configStart = func(ctx context.Context, locked Options) error {
-					events = append(events, "start")
-					if *alive {
-						t.Fatal("旧实例未停止就启动新实例")
-					}
-					config, err := inbound.Load(locked.InboundConfig)
-					if err != nil || config.Backend != newBackend {
-						t.Fatal(config, err)
-					}
-					journal := inboundJournal(t, locked)
-					if journal.Phase != "reload_started" || journal.Backend != oldBackend {
-						t.Fatal(journal)
-					}
-					prepared, err := Prepare(ctx, locked)
-					if err != nil || prepared.Backend != newBackend {
-						t.Fatal(prepared, err)
-					}
-					assertInboundRuntimeBackend(t, locked, newBackend)
-					*alive = true
-					return nil
-				}
-				read, _ := ReadConfig(options, "inbound/backend")
-				revision, err := ApplyConfig(t.Context(), options, "inbound/backend", writeSectionSource(t, `{"backend":"`+newBackend+`"}`), false, read["revision"])
-				if err != nil {
-					t.Fatal(err)
-				}
-				config, err := inbound.Load(options.InboundConfig)
-				if err != nil || config.Backend != newBackend {
-					t.Fatal(config, err)
-				}
-				before, _ := configObject(original)
-				after, _ := configObject(inboundDisk(t, options))
-				for _, field := range []string{"ebpf", "tun", "app"} {
-					if !inboundJSONEqual(before[field], after[field]) {
-						t.Fatal("切换转换或覆盖了模板", field)
-					}
-				}
-				latest, _ := ReadConfig(options, "inbound/backend")
-				if latest["revision"] != revision {
-					t.Fatal("返回 revision 与磁盘不匹配")
-				}
-				if running {
-					if !reflect.DeepEqual(events, []string{"stop", "start"}) || !*alive {
-						t.Fatal(events)
-					}
-					assertInboundRuntimeBackend(t, options, newBackend)
-				} else {
-					if len(events) != 0 || *alive {
-						t.Fatal("停止状态保存启动了核心", events)
-					}
-					assertRuntimeContent(t, options, runtimeContent)
-				}
-				assertInboundJournalAbsent(t, options)
-			})
+		if !reflect.DeepEqual(beforeValue, afterValue) {
+			t.Fatal("Root 保存修改其他分区", field)
 		}
 	}
-}
-
-func TestInboundRecordedBackendMismatchCannotStopWithoutStart(t *testing.T) {
-	for _, configured := range []string{"ebpf", "tun"} {
-		t.Run(configured, func(t *testing.T) {
-			options, original, _, alive := inboundApplyFixture(t, configured, true)
-			actual := "tun"
-			if configured == "tun" {
-				actual = "ebpf"
-			}
-			if err := WriteServiceState(options.StateFile, "ready", 42, 1, 1, "", ServiceIdentity{Backend: actual, StartedAtMillis: 1000}); err != nil {
-				t.Fatal(err)
-			}
-			var events []string
-			configStop = func(context.Context, Options) error {
-				events = append(events, "stop")
-				*alive = false
-				journal := inboundJournal(t, options)
-				if journal.Backend != actual || journal.Action != "switch" {
-					t.Fatal("journal 丢失旧实际后端", journal)
-				}
-				return nil
-			}
-			configStart = func(ctx context.Context, locked Options) error {
-				events = append(events, "start")
-				if _, err := Prepare(ctx, locked); err != nil {
-					t.Fatal(err)
-				}
-				*alive = true
-				return nil
-			}
-			if _, err := ApplyConfig(t.Context(), options, "inbound/backend", writeSectionSource(t, `{"backend":"`+configured+`"}`), false, ""); err != nil {
-				t.Fatal(err)
-			}
-			if !*alive || !reflect.DeepEqual(events, []string{"stop", "start"}) {
-				t.Fatal("有效内容相同但实际后端不符时只停未启", events)
-			}
-			before, _ := configObject(original)
-			after, _ := configObject(inboundDisk(t, options))
-			for _, field := range []string{"backend", "root_policy", "app", "ebpf", "tun"} {
-				if !inboundJSONEqual(before[field], after[field]) {
-					t.Fatal("相同模板被转换", field)
-				}
-			}
-			assertInboundRuntimeBackend(t, options, configured)
-			assertInboundJournalAbsent(t, options)
-		})
+	if _, err := ApplyConfig(t.Context(), options, "inbound/root_policy", writeSectionSource(t, `{"root_policy":"exclude"}`), false, revision); err != nil || reloads != 1 {
+		t.Fatal("相同 Root 策略仍 reload", err)
 	}
-}
-
-func TestInboundCandidateCheckFailureDoesNotStopOrWrite(t *testing.T) {
-	for _, backend := range []string{"ebpf", "tun"} {
-		t.Run(backend, func(t *testing.T) {
-			options, original, runtimeContent, alive := inboundApplyFixture(t, backend, true)
-			next := "tun"
-			if backend == "tun" {
-				next = "ebpf"
-			}
-			withFakeSingBoxResult(t, true, func() {
-				if _, err := ApplyConfig(t.Context(), options, "inbound/backend", writeSectionSource(t, `{"backend":"`+next+`"}`), false, ""); err == nil {
-					t.Fatal("候选核心 check 失败仍继续切换")
-				}
-			})
-			if !*alive || !bytes.Equal(original, inboundDisk(t, options)) {
-				t.Fatal("预检查失败影响旧实例或模板")
-			}
-			assertRuntimeContent(t, options, runtimeContent)
-			assertInboundJournalAbsent(t, options)
-		})
+	if _, err := ApplyConfig(t.Context(), options, "inbound/root_policy", writeSectionSource(t, `{"root_policy":"include"}`), false, snapshot["revision"]); !errors.Is(err, ErrConfigConflict) {
+		t.Fatal("未拒绝过期 Root revision", err)
 	}
-}
-
-func TestInboundSwitchFailureRestoresDiskRuntimeAndInstance(t *testing.T) {
-	for _, oldBackend := range []string{"ebpf", "tun"} {
-		newBackend := "tun"
-		if oldBackend == "tun" {
-			newBackend = "ebpf"
-		}
-		for _, failureStage := range []string{"stop", "start-exited", "start-running", "commit", "cancel", "restore"} {
-			t.Run(oldBackend+"/"+failureStage, func(t *testing.T) {
-				options, original, runtimeContent, alive := inboundApplyFixture(t, oldBackend, true)
-				ctx, cancel := context.WithCancel(t.Context())
-				defer cancel()
-				failure := errors.New("模拟切换失败")
-				restoreFailure := errors.New("模拟旧实例恢复失败")
-				var events []string
-				configStop = func(ctx context.Context, locked Options) error {
-					events = append(events, "stop")
-					if len(events) == 1 && !bytes.Equal(original, inboundDisk(t, locked)) {
-						t.Fatal("停止前改写配置")
-					}
-					*alive = false
-					if failureStage == "stop" && len(events) == 1 {
-						return failure
-					}
-					return nil
-				}
-				configStart = func(ctx context.Context, locked Options) error {
-					events = append(events, "start")
-					prepared, err := Prepare(ctx, locked)
-					if err != nil || prepared.Backend != newBackend {
-						t.Fatal(prepared, err)
-					}
-					assertInboundRuntimeBackend(t, locked, newBackend)
-					*alive = failureStage == "start-running" || failureStage == "commit"
-					if failureStage == "cancel" {
-						cancel()
-						return ctx.Err()
-					}
-					if failureStage == "commit" {
-						return nil
-					}
-					return failure
-				}
-				configRestoreReload = func(restoreCtx context.Context, locked Options, journal configApplyJournal) error {
-					events = append(events, "restore")
-					if restoreCtx.Err() != nil {
-						t.Fatal("恢复继承了已取消 context")
-					}
-					if deadline, ok := restoreCtx.Deadline(); !ok || time.Until(deadline) <= 0 {
-						t.Fatal("恢复没有独立有效期限")
-					}
-					if !bytes.Equal(original, inboundDisk(t, locked)) {
-						t.Fatal("未先恢复静态文件")
-					}
-					assertRuntimeContent(t, locked, runtimeContent)
-					if !journal.WasRunning || journal.Backend != oldBackend || journal.Action != "switch" {
-						t.Fatal(journal)
-					}
-					inboundJournal(t, locked)
-					if failureStage == "restore" {
-						return restoreFailure
-					}
-					*alive = true
-					return nil
-				}
-				if failureStage == "commit" {
-					failCommittedJournalWrite(t)
-				}
-				_, err := ApplyConfig(ctx, options, "inbound/backend", writeSectionSource(t, `{"backend":"`+newBackend+`"}`), false, "")
-				if err == nil {
-					t.Fatal("切换失败返回成功")
-				}
-				if failureStage == "cancel" && !errors.Is(err, context.Canceled) {
-					t.Fatal(err)
-				}
-				if failureStage != "cancel" && failureStage != "commit" && !errors.Is(err, failure) {
-					t.Fatal("原错误丢失", err)
-				}
-				if !bytes.Equal(original, inboundDisk(t, options)) {
-					t.Fatal("失败后静态模板未恢复")
-				}
-				assertRuntimeContent(t, options, runtimeContent)
-				want := []string{"stop", "start", "restore"}
-				if failureStage == "stop" {
-					want = []string{"stop", "restore"}
-				}
-				if failureStage == "start-running" || failureStage == "commit" {
-					want = []string{"stop", "start", "stop", "restore"}
-				}
-				if !reflect.DeepEqual(events, want) {
-					t.Fatalf("切换恢复时序错误: %v / %v", events, want)
-				}
-				if failureStage == "restore" {
-					if !errors.Is(err, restoreFailure) || *alive {
-						t.Fatal(err)
-					}
-					inboundJournal(t, options)
-				} else {
-					if !*alive {
-						t.Fatal("原先运行的实例未恢复")
-					}
-					assertInboundJournalAbsent(t, options)
-				}
-			})
+	for _, invalid := range []string{`{}`, `{"root_policy":null}`, `{"root_policy":"other"}`, `{"root_policy":"default","app":{}}`} {
+		if _, err := ApplyConfig(t.Context(), options, "inbound/root_policy", writeSectionSource(t, invalid), false, revision); err == nil {
+			t.Fatal("接受非法 Root 分区", invalid)
 		}
 	}
+	saved := inboundDisk(t, options)
+	failure := errors.New("模拟 Root 策略 reload 失败")
+	configReload = func(context.Context, Options) error { return failure }
+	configStop = func(context.Context, Options) error { return nil }
+	configRestoreReload = func(context.Context, Options, configApplyJournal) error { return nil }
+	if _, err := ApplyConfig(t.Context(), options, "inbound/root_policy", writeSectionSource(t, `{"root_policy":"default"}`), false, revision); !errors.Is(err, failure) {
+		t.Fatal("Root 应用错误丢失", err)
+	}
+	if !bytes.Equal(saved, inboundDisk(t, options)) {
+		t.Fatal("Root 应用失败未回滚")
+	}
+	assertInboundJournalAbsent(t, options)
 }
 
-func TestInboundForcedStopKeepsJournalAndNeverStarts(t *testing.T) {
-	for _, backend := range []string{"ebpf", "tun"} {
-		t.Run(backend, func(t *testing.T) {
-			options, original, runtimeContent, alive := inboundApplyFixture(t, backend, true)
-			next := "tun"
-			if backend == "tun" {
-				next = "ebpf"
-			}
-			stops := 0
-			configStop = func(context.Context, Options) error { stops++; *alive = false; return ErrForcedTermination }
-			if _, err := ApplyConfig(t.Context(), options, "inbound/backend", writeSectionSource(t, `{"backend":"`+next+`"}`), false, ""); !errors.Is(err, ErrForcedTermination) {
-				t.Fatal(err)
-			}
-			if stops != 1 || *alive || !bytes.Equal(original, inboundDisk(t, options)) {
-				t.Fatal("强停之后仍切换或启动")
-			}
-			journal := inboundJournal(t, options)
-			if journal.Phase != "cleanup_failed" || journal.Action != "switch" || journal.Backend != backend || !journal.WasRunning {
-				t.Fatal(journal)
-			}
-			assertRuntimeContent(t, options, runtimeContent)
-			if err := recoverConfigApply(t.Context(), options); !errors.Is(err, ErrForcedTermination) {
-				t.Fatal("同次开机清理未知时恢复未中止", err)
-			}
-			if stops != 1 {
-				t.Fatal("再次恢复触发停止副作用")
-			}
-			inboundJournal(t, options)
-		})
+func TestRootPartitionDoesNotReloadSharedOnlyPolicy(t *testing.T) {
+	options, original, runtimeContent, _ := inboundApplyFixture(t, true)
+	object, _ := configObject(original)
+	object["ebpf"] = []byte(`{"type":"ebpf","tag":"netproxy-in","local":{"enabled":false},"shared":{"enabled":true,"interface":"ap0"}}`)
+	content, _ := json.Marshal(object, json.Deterministic(true))
+	if err := os.WriteFile(options.InboundConfig, content, 0o600); err != nil {
+		t.Fatal(err)
 	}
+	snapshot, err := ReadConfig(options, "inbound/root_policy")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ApplyConfig(t.Context(), options, "inbound/root_policy", writeSectionSource(t, `{"root_policy":"exclude"}`), false, snapshot["revision"]); err != nil {
+		t.Fatal(err)
+	}
+	assertRuntimeContent(t, options, runtimeContent)
+	assertInboundJournalAbsent(t, options)
 }
 
-func TestInboundCandidateForcedCleanupKeepsRecoverySnapshots(t *testing.T) {
-	for _, backend := range []string{"ebpf", "tun"} {
-		t.Run(backend, func(t *testing.T) {
-			options, original, _, alive := inboundApplyFixture(t, backend, true)
-			next := "tun"
-			if backend == "tun" {
-				next = "ebpf"
-			}
-			failure := errors.New("候选实例启动确认失败")
-			stops, starts := 0, 0
-			configStop = func(context.Context, Options) error {
-				stops++
-				*alive = false
-				if stops == 2 {
-					return ErrForcedTermination
-				}
-				return nil
-			}
-			configStart = func(ctx context.Context, locked Options) error {
-				starts++
-				if _, err := Prepare(ctx, locked); err != nil {
-					t.Fatal(err)
-				}
-				*alive = true
-				return failure
-			}
-			_, err := ApplyConfig(t.Context(), options, "inbound/backend", writeSectionSource(t, `{"backend":"`+next+`"}`), false, "")
-			if !errors.Is(err, failure) || !errors.Is(err, ErrForcedTermination) {
-				t.Fatal("复合清理错误丢失", err)
-			}
-			if starts != 1 || stops != 2 || *alive {
-				t.Fatal("候选清理未知时仍恢复启动", starts, stops)
-			}
-			journal := inboundJournal(t, options)
-			if journal.Phase != "cleanup_failed" || journal.Backend != backend {
-				t.Fatal(journal)
-			}
-			found := false
-			for _, snapshot := range journal.Static {
-				if snapshot.Path == options.InboundConfig {
-					backup, err := os.ReadFile(snapshot.Backup)
-					if err != nil || !bytes.Equal(backup, original) {
-						t.Fatal("旧入站恢复备份被丢弃", err)
-					}
-					found = true
-				}
-			}
-			if !found {
-				t.Fatal("journal 缺少旧入站快照")
-			}
-			assertInboundRuntimeBackend(t, options, next)
-			config, err := inbound.Load(options.InboundConfig)
-			if err != nil || config.Backend != next {
-				t.Fatal("无法确认候选清理前提前改写恢复配置", config, err)
-			}
-		})
+func TestInboundValidateOnlyDoesNotWriteOrReload(t *testing.T) {
+	options, original, runtimeContent, alive := inboundApplyFixture(t, true)
+	source := writeSectionSource(t, `{"ebpf":{"type":"ebpf","tag":"netproxy-in","local":{"enabled":true,"data_plane":"socket_assign"},"shared":{"enabled":false}}}`)
+	if _, err := ApplyConfig(t.Context(), options, "inbound/ebpf", source, true, ""); err != nil {
+		t.Fatal(err)
 	}
+	if !bytes.Equal(original, inboundDisk(t, options)) || !*alive {
+		t.Fatal("validateOnly 修改了持久模板或运行状态")
+	}
+	assertInboundJournalAbsent(t, options)
+	if _, err := ApplyConfig(t.Context(), options, "inbound/ebpf", source, false, ""); err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Equal(original, inboundDisk(t, options)) || !*alive {
+		t.Fatal("保存分区或扰动运行状态")
+	}
+	config, err := inbound.Load(options.InboundConfig)
+	if err != nil || config.Backend != "ebpf" {
+		t.Fatal(config, err)
+	}
+	assertRuntimeContent(t, options, runtimeContent)
+	assertInboundJournalAbsent(t, options)
+}
+
+func TestInboundCandidateCheckFailureDoesNotWrite(t *testing.T) {
+	options, original, runtimeContent, alive := inboundApplyFixture(t, true)
+	withFakeSingBoxResult(t, true, func() {
+		if _, err := ApplyConfig(t.Context(), options, "inbound/ebpf", writeSectionSource(t, `{"ebpf":{"type":"ebpf","tag":"netproxy-in","local":{"enabled":false},"shared":{"enabled":true,"interface":"wlan2"}}}`), false, ""); err == nil {
+			t.Fatal("候选核心 check 失败仍继续保存")
+		}
+	})
+	if !*alive || !bytes.Equal(original, inboundDisk(t, options)) {
+		t.Fatal("预检查失败影响运行实例或模板")
+	}
+	assertRuntimeContent(t, options, runtimeContent)
+	assertInboundJournalAbsent(t, options)
 }
 
 func TestInboundRejectsStaticManagedConflictsBeforeSideEffects(t *testing.T) {
-	for _, backend := range []string{"ebpf", "tun"} {
-		for _, entry := range []string{`{"type":"tun","tag":"user-tun"}`, `{"type":"ebpf","tag":"user-ebpf"}`, `{"type":"mixed","tag":"netproxy-in"}`} {
-			t.Run(backend+"/"+entry, func(t *testing.T) {
-				options, original, runtimeContent, _ := inboundApplyFixture(t, backend, true)
-				main := filepath.Join(options.SingBoxDir, "config.json")
-				static := []byte(`{"route":{"auto_detect_interface":true},"inbounds":[` + entry + `]}`)
-				if err := os.WriteFile(main, static, 0o600); err != nil {
-					t.Fatal(err)
-				}
-				_, err := ApplyConfig(t.Context(), options, "inbound/backend", writeSectionSource(t, `{"backend":"`+backend+`"}`), false, "")
-				var validation *inbound.ValidationError
-				if !errors.As(err, &validation) || len(validation.Diagnostics) == 0 || validation.Diagnostics[0].Code != "inbound.static_conflict" {
-					t.Fatal("未返回结构化重复入站诊断", err)
-				}
-				if !bytes.Equal(original, inboundDisk(t, options)) {
-					t.Fatal("冲突修改持久文件")
-				}
-				after, _ := os.ReadFile(main)
-				if !bytes.Equal(after, static) {
-					t.Fatal("冲突移除了用户入站")
-				}
-				assertRuntimeContent(t, options, runtimeContent)
-				assertInboundJournalAbsent(t, options)
-			})
-		}
-	}
-}
-
-func TestInboundConcurrentAppsPreserveBothNativeTemplates(t *testing.T) {
-	fakeAndroidPackages(t)
-	for _, backend := range []string{"ebpf", "tun"} {
-		t.Run(backend, func(t *testing.T) {
-			options, original, runtimeContent, _ := inboundApplyFixture(t, backend, false)
-			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-			defer cancel()
-			const count = 12
-			start := make(chan struct{})
-			results := make(chan error, count)
-			for index := range count {
-				go func() {
-					<-start
-					_, err := UpdateApp(ctx, options, "add", fmt.Sprintf("%d:com.example.app%d", index%2*10, index))
-					results <- err
-				}()
+	for _, entry := range []string{`{"type":"ebpf","tag":"user-ebpf"}`, `{"type":"mixed","tag":"netproxy-in"}`} {
+		t.Run(entry, func(t *testing.T) {
+			options, original, runtimeContent, _ := inboundApplyFixture(t, true)
+			main := filepath.Join(options.SingBoxDir, "config.json")
+			static := []byte(`{"route":{"auto_detect_interface":true},"inbounds":[` + entry + `]}`)
+			if err := os.WriteFile(main, static, 0o600); err != nil {
+				t.Fatal(err)
 			}
-			close(start)
-			for range count {
-				if err := <-results; err != nil {
-					t.Fatal(err)
-				}
+			_, err := ApplyConfig(t.Context(), options, "inbound/ebpf", writeSectionSource(t, `{"ebpf":{"type":"ebpf","tag":"netproxy-in","local":{"enabled":true},"shared":{"enabled":false}}}`), false, "")
+			var validation *inbound.ValidationError
+			if !errors.As(err, &validation) || len(validation.Diagnostics) == 0 || validation.Diagnostics[0].Code != "inbound.static_conflict" {
+				t.Fatal("未返回结构化重复入站诊断", err)
 			}
-			config, err := inbound.Load(options.InboundConfig)
-			if err != nil || config.Backend != backend || !config.App.Enabled || len(config.App.BypassApps) != count {
-				t.Fatal(config, err)
+			if !bytes.Equal(original, inboundDisk(t, options)) {
+				t.Fatal("冲突修改持久文件")
 			}
-			before, _ := configObject(original)
-			after, _ := configObject(inboundDisk(t, options))
-			for _, field := range []string{"backend", "ebpf", "tun"} {
-				if !inboundJSONEqual(before[field], after[field]) {
-					t.Fatal("并发 app 写覆盖原生对象", field)
-				}
-			}
-			for index := range count {
-				if !slices.Contains(config.App.BypassApps, fmt.Sprintf("%d:com.example.app%d", index%2*10, index)) {
-					t.Fatal("并发丢失应用", index)
-				}
+			after, _ := os.ReadFile(main)
+			if !bytes.Equal(after, static) {
+				t.Fatal("冲突移除了用户入站")
 			}
 			assertRuntimeContent(t, options, runtimeContent)
 			assertInboundJournalAbsent(t, options)
@@ -799,8 +374,50 @@ func TestInboundConcurrentAppsPreserveBothNativeTemplates(t *testing.T) {
 	}
 }
 
-func TestInboundAppWaitsForPartitionWriterAndKeepsLatestBackend(t *testing.T) {
-	options, _, runtimeContent, _ := inboundApplyFixture(t, "ebpf", false)
+func TestInboundConcurrentAppsPreserveNativeTemplate(t *testing.T) {
+	fakeAndroidPackages(t)
+	options, original, runtimeContent, _ := inboundApplyFixture(t, false)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	const count = 12
+	start := make(chan struct{})
+	results := make(chan error, count)
+	for index := range count {
+		go func() {
+			<-start
+			_, err := UpdateApp(ctx, options, "add", fmt.Sprintf("%d:com.example.app%d", index%2*10, index))
+			results <- err
+		}()
+	}
+	close(start)
+	for range count {
+		if err := <-results; err != nil {
+			t.Fatal(err)
+		}
+	}
+	config, err := inbound.Load(options.InboundConfig)
+	if err != nil || config.Backend != "ebpf" || !config.App.Enabled || len(config.App.BypassApps) != count {
+		t.Fatal(config, err)
+	}
+	before, _ := configObject(original)
+	after, _ := configObject(inboundDisk(t, options))
+	for _, field := range []string{"backend", "ebpf"} {
+		if !inboundJSONEqual(before[field], after[field]) {
+			t.Fatal("并发 app 写覆盖原生对象", field)
+		}
+	}
+	for index := range count {
+		if !slices.Contains(config.App.BypassApps, fmt.Sprintf("%d:com.example.app%d", index%2*10, index)) {
+			t.Fatal("并发丢失应用", index)
+		}
+	}
+	assertRuntimeContent(t, options, runtimeContent)
+	assertInboundJournalAbsent(t, options)
+}
+
+func TestInboundAppWaitsForPartitionWriter(t *testing.T) {
+	fakeAndroidPackages(t)
+	options, _, runtimeContent, _ := inboundApplyFixture(t, false)
 	initial := strings.Replace(testInboundConfig, `"local": {"enabled": true}, "shared": {"enabled": false}`, `"local": {"enabled": false}, "shared": {"enabled": true, "interface": "ap0"}`, 1)
 	if err := os.WriteFile(options.InboundConfig, []byte(initial), 0o600); err != nil {
 		t.Fatal(err)
@@ -827,8 +444,8 @@ func TestInboundAppWaitsForPartitionWriterAndKeepsLatestBackend(t *testing.T) {
 		}
 		return writeConfigAtomic(path, content, mode)
 	}
-	source := writeSectionSource(t, `{"tun":{"type":"tun","tag":"netproxy-in","interface_name":"latest-tun","address":"172.19.0.1/30","auto_route":true,"auto_redirect":true}}`)
-	if _, err := ApplyConfig(ctx, options, "inbound/tun", source, false, ""); err != nil {
+	source := writeSectionSource(t, `{"ebpf":{"type":"ebpf","tag":"netproxy-in","local":{"enabled":true,"data_plane":"socket_assign"},"shared":{"enabled":false}}}`)
+	if _, err := ApplyConfig(ctx, options, "inbound/ebpf", source, false, ""); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -843,14 +460,9 @@ func TestInboundAppWaitsForPartitionWriterAndKeepsLatestBackend(t *testing.T) {
 	if err != nil || config.Backend != "ebpf" || !config.App.Enabled || !reflect.DeepEqual(config.App.BypassApps, []string{"10:com.example.concurrent"}) {
 		t.Fatal(config, err)
 	}
-	native, err := config.TUNOptions()
-	if err != nil || native.InterfaceName != "latest-tun" {
+	native, err := config.EBPFOptions()
+	if err != nil || native.Local.DataPlane != "socket_assign" || native.Local.Enabled == nil || !*native.Local.Enabled {
 		t.Fatal("app 写回旧分区", native, err)
-	}
-	ebpf, err := config.EBPFOptions()
-	local, shared := ebpf.EffectiveEnablement()
-	if err != nil || local || !shared {
-		t.Fatal(ebpf, err)
 	}
 	assertRuntimeContent(t, options, runtimeContent)
 	assertInboundJournalAbsent(t, options)

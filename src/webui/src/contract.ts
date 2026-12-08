@@ -1,6 +1,6 @@
 export const CONTRACT_SCHEMA = 1
 
-export type InboundBackend = 'ebpf' | 'tun'
+export type InboundBackend = 'ebpf'
 
 export interface ServiceBackendStatus {
   configured_backend: string

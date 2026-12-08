@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>System-wide sing-box transparent proxy module for Android</strong><br>
-  eBPF / TUN · Nodes & subscriptions · Per-app proxy · Network sharing
+  eBPF · Nodes & subscriptions · Per-app proxy · Network sharing
 </p>
 
 <p align="center">
@@ -34,7 +34,7 @@
 
 ## Overview
 
-NetProxy is a system-wide transparent proxy module for rooted Android devices, supporting **Magisk, KernelSU, and APatch**. It uses sing-box to intercept traffic through eBPF or TUN + auto_redirect.
+NetProxy is a system-wide transparent proxy module for rooted Android devices, supporting **Magisk, KernelSU, and APatch**. It uses sing-box to intercept traffic through eBPF.
 
 Manage everyday tasks with the bundled Android Manager, terminal-style module WebUI, CLI, or sing-box Dashboard. Nodes and subscriptions remain available for browsing and editing when the service is stopped.
 
@@ -46,7 +46,7 @@ Manage everyday tasks with the bundled Android Manager, terminal-style module We
 
 ## Features
 
-- **Transparent proxy**: Intercept TCP, UDP, and DNS through eBPF or TUN, with hotspot and USB tethering support.
+- **Transparent proxy**: Intercept TCP, UDP, and DNS through eBPF, with hotspot and USB tethering support.
 - **Nodes and subscriptions**: Import node links, node text, Clash YAML, and sing-box JSON, with support for subscription filtering, custom request headers, usage information, and automatic updates.
 - **Node selection and latency tests**: Choose nodes manually or use automatic selection; run latency tests even when the service is stopped.
 - **Per-app proxy**: Configure blacklists and whitelists separately for each Android user, including cloned apps.
@@ -57,7 +57,7 @@ Manage everyday tasks with the bundled Android Manager, terminal-style module We
 
 Requires an `arm64-v8a` Android device with Magisk, KernelSU, or APatch. Traffic interception uses root privileges.
 
-eBPF is selected by default. Choose TUN under **Settings → Inbound settings**. See [Installation and Upgrades](https://lxyaox.github.io/NetProxy-Magisk/guide/installation) for device requirements and installation options.
+eBPF is used by default. See [Installation and Upgrades](https://lxyaox.github.io/NetProxy-Magisk/guide/installation) for device requirements and installation options.
 
 1. Download `NetProxy_<version>_<build>.zip` from [Releases](https://github.com/LxyaoX/NetProxy-Magisk/releases). It includes the module and Android Manager.
 2. Flash it in your root manager, choose how to retain data and whether to install the Android Manager, then wait for installation to finish.
@@ -72,7 +72,7 @@ The service starts manually by default. Enable **Start on boot** in **Settings**
 |---|---|
 | Installation and initial setup | [Installation and Upgrades](https://lxyaox.github.io/NetProxy-Magisk/guide/installation) · [Quick Start](https://lxyaox.github.io/NetProxy-Magisk/guide/quick-start) |
 | Nodes, subscriptions, and latency tests | [Nodes and Subscriptions](https://lxyaox.github.io/NetProxy-Magisk/guide/nodes-subscriptions) |
-| Inbounds, per-app proxy, and network sharing | [Inbound Configuration](https://lxyaox.github.io/NetProxy-Magisk/config/inbound) · [eBPF](https://lxyaox.github.io/NetProxy-Magisk/config/ebpf) · [TUN](https://lxyaox.github.io/NetProxy-Magisk/config/tun) |
+| Inbounds, per-app proxy, and network sharing | [Inbound Configuration](https://lxyaox.github.io/NetProxy-Magisk/config/inbound) · [eBPF](https://lxyaox.github.io/NetProxy-Magisk/config/ebpf) |
 | Automatic network switching | [Wi-Fi Policies](https://lxyaox.github.io/NetProxy-Magisk/guide/wifi-policy) |
 | Routing, DNS, and proxy groups | [Configuration Reference](https://lxyaox.github.io/NetProxy-Magisk/config/singbox) · [Proxy Groups](https://lxyaox.github.io/NetProxy-Magisk/config/policy-groups) |
 | Terminal, dashboards, and third-party clients | [CLI](https://lxyaox.github.io/NetProxy-Magisk/guide/cli) · [Control Panels and APIs](https://lxyaox.github.io/NetProxy-Magisk/guide/control-panel) |

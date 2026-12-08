@@ -47,7 +47,7 @@ func WriteServiceState(path, state string, pid, startedAt, readyAt int64, messag
 		return fmt.Errorf("服务状态只能记录一个核心身份")
 	}
 	if state == "ready" && len(identity) == 1 {
-		if (identity[0].Backend != "ebpf" && identity[0].Backend != "tun") || identity[0].StartedAtMillis <= 0 {
+		if identity[0].Backend != "ebpf" || identity[0].StartedAtMillis <= 0 {
 			return fmt.Errorf("服务运行身份无效")
 		}
 		stateValue.ActiveBackend = identity[0].Backend

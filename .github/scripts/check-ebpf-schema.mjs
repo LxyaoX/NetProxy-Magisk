@@ -34,24 +34,6 @@ export function checkEbpfSchema(schema) {
     assert.deepEqual(properties.dns_mode.enum.toSorted(), ['hijack', 'off', 'respect_policy'], name + ' DNS 模式不匹配')
   }
   assert.equal(definitions.EBPFSharedOptions.properties.default_interface.type, 'boolean', 'shared default_interface 必须是布尔值')
-  const tunBranches = definitions?.Inbound?.oneOf?.filter(branch => branch.properties?.type?.const === 'tun') ?? []
-  assert.equal(tunBranches.length, 1, 'Inbound 必须且只能包含一个 TUN 分支')
-  const tun = tunBranches[0].properties
-  for (const key of [
-    'tag', 'interface_name', 'address', 'dns_mode', 'dns_address', 'auto_route', 'auto_redirect',
-    'mtu', 'strict_route', 'udp_timeout', 'route_address', 'route_address_set',
-    'route_exclude_address', 'route_exclude_address_set', 'include_interface', 'exclude_interface',
-    'include_uid', 'include_uid_range', 'exclude_uid', 'exclude_uid_range',
-    'include_android_user', 'include_package', 'exclude_package', 'include_mac_address', 'exclude_mac_address',
-    'auto_redirect_input_mark', 'auto_redirect_output_mark', 'auto_redirect_reset_mark',
-    'auto_redirect_nfqueue', 'iproute2_table_index', 'iproute2_rule_index',
-  ]) {
-    assert.ok(tun[key], 'TUN 缺少字段: ' + key)
-  }
-  assert.deepEqual(tun.dns_mode.enum.toSorted(), ['disabled', 'hijack', 'native'], 'TUN DNS 模式不匹配')
-  assert.equal(tun.auto_route.type, 'boolean', 'TUN auto_route 必须是布尔值')
-  assert.equal(tun.auto_redirect.type, 'boolean', 'TUN auto_redirect 必须是布尔值')
-  assert.equal(Object.hasOwn(tun, 'stack'), false, '当前内核不支持 TUN stack')
 }
 
 if (import.meta.main) checkEbpfSchema(JSON.parse(readFileSync(process.argv[2], 'utf8')))

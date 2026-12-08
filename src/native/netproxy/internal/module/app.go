@@ -22,7 +22,6 @@ import (
 	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/subscription"
 	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/telemetry"
 	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/worker"
-	"github.com/sagernet/sing-box/option"
 )
 
 // Options 描述模块目录、运行时目录和平台适配器路径。
@@ -109,28 +108,6 @@ func Prepare(ctx context.Context, options Options) (PrepareResult, error) {
 	}
 	if err := validateManagedConfig(options, config); err != nil {
 		return PrepareResult{}, err
-	}
-	if config.Backend == "tun" {
-		groups, err := catalog.GroupIDs(ctx, options.CatalogRoot, "all")
-		if err != nil {
-			return PrepareResult{}, err
-		}
-		for _, id := range groups {
-			document, err := catalog.GroupProvider(ctx, options.CatalogRoot, id)
-			if err != nil {
-				return PrepareResult{}, err
-			}
-			for _, outbound := range document.Outbounds {
-				if dialer, ok := outbound.Options.(option.DialerOptionsWrapper); ok && dialer.TakeDialerOptions().RoutingMark != 0 {
-					return PrepareResult{}, tunRoutingMarkConflict("catalog.routing_mark")
-				}
-			}
-			for _, endpoint := range document.Endpoints {
-				if dialer, ok := endpoint.Options.(option.DialerOptionsWrapper); ok && dialer.TakeDialerOptions().RoutingMark != 0 {
-					return PrepareResult{}, tunRoutingMarkConflict("catalog.routing_mark")
-				}
-			}
-		}
 	}
 	runtime, err := catalog.BuildRuntime(ctx, options.CatalogRoot)
 	if err != nil {

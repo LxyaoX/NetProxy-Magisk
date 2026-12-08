@@ -1,11 +1,11 @@
 ---
 layout: home
-description: Android sing-box 透明代理模块，支持 eBPF 与 TUN、节点与订阅管理、分应用代理及共享网络接管。
+description: Android sing-box 透明代理模块，支持 eBPF 透明代理、节点与订阅管理、分应用代理及共享网络接管。
 
 hero:
   name: NetProxy
   text: Android sing-box 透明代理模块
-  tagline: 支持 eBPF 与 TUN 接管流量，统一管理节点、订阅、分应用代理与运行状态。
+  tagline: 使用 eBPF 接管流量，统一管理节点、订阅、分应用代理与运行状态。
   image:
     src: /N.svg
     alt: NetProxy 标志
@@ -22,7 +22,7 @@ hero:
 
 features:
   - title: 透明代理
-    details: 支持 eBPF 与 TUN 入站，接管本机及共享网络流量。
+    details: 使用 eBPF 入站接管本机及共享网络流量。
   - title: 节点与订阅
     details: 管理本地节点和订阅，支持导入、筛选、自动更新、测速、编辑、导出与更新历史。
   - title: 分应用代理

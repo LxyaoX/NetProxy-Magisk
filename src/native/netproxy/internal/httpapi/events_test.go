@@ -25,7 +25,7 @@ import (
 
 func BenchmarkEventIdentityGate(b *testing.B) {
 	server := resourceFixture(b)
-	if err := moduleapp.WriteServiceState(server.options.StateFile, "ready", 12, 1, 1, "", moduleapp.ServiceIdentity{Backend: "tun", StartedAtMillis: 1000}); err != nil {
+	if err := moduleapp.WriteServiceState(server.options.StateFile, "ready", 12, 1, 1, "", moduleapp.ServiceIdentity{Backend: "ebpf", StartedAtMillis: 1000}); err != nil {
 		b.Fatal(err)
 	}
 	state, err := moduleapp.ReadServiceState(server.options.StateFile)
@@ -63,7 +63,7 @@ func BenchmarkEventGroupsBurst(b *testing.B) {
 			for len(client.messages) > 0 {
 				<-client.messages
 			}
-			if err := moduleapp.WriteServiceState(server.options.StateFile, "ready", 12, 1, 1, "", moduleapp.ServiceIdentity{Backend: "tun", StartedAtMillis: 1000}); err != nil {
+			if err := moduleapp.WriteServiceState(server.options.StateFile, "ready", 12, 1, 1, "", moduleapp.ServiceIdentity{Backend: "ebpf", StartedAtMillis: 1000}); err != nil {
 				b.Fatal(err)
 			}
 			state, err := h.readNative()
@@ -105,7 +105,7 @@ func BenchmarkEventGroupsBurst(b *testing.B) {
 func TestEventStateCacheRejectsReplacementWithSameMetadata(t *testing.T) {
 	server := resourceFixture(t)
 	path := server.options.StateFile
-	if err := moduleapp.WriteServiceState(path, "ready", 12, 1, 1, "", moduleapp.ServiceIdentity{Backend: "tun", StartedAtMillis: 1000}); err != nil {
+	if err := moduleapp.WriteServiceState(path, "ready", 12, 1, 1, "", moduleapp.ServiceIdentity{Backend: "ebpf", StartedAtMillis: 1000}); err != nil {
 		t.Fatal(err)
 	}
 	h := testHub(t)
@@ -175,7 +175,7 @@ func TestEventStateCacheDoesNotBindOldReadToNewFile(t *testing.T) {
 
 func TestEventStateCacheReadRaceWithIdenticalMetadata(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "service.json")
-	if err := moduleapp.WriteServiceState(path, "ready", 12, 1, 1, "", moduleapp.ServiceIdentity{Backend: "tun", StartedAtMillis: 1000}); err != nil {
+	if err := moduleapp.WriteServiceState(path, "ready", 12, 1, 1, "", moduleapp.ServiceIdentity{Backend: "ebpf", StartedAtMillis: 1000}); err != nil {
 		t.Fatal(err)
 	}
 	info, err := os.Stat(path)
@@ -246,7 +246,7 @@ func fixtureCoreFeed(t *testing.T, topics int) (*coreFeed, *eventSubscriber) {
 	for len(client.messages) > 0 {
 		<-client.messages
 	}
-	if err := moduleapp.WriteServiceState(h.server.options.StateFile, "ready", 12, 1, 1, "", moduleapp.ServiceIdentity{Backend: "tun", StartedAtMillis: 1000}); err != nil {
+	if err := moduleapp.WriteServiceState(h.server.options.StateFile, "ready", 12, 1, 1, "", moduleapp.ServiceIdentity{Backend: "ebpf", StartedAtMillis: 1000}); err != nil {
 		t.Fatal(err)
 	}
 	state, err := h.readNative()
@@ -373,7 +373,7 @@ func TestCoreGroupWindowCannotPublishAfterStateReplacement(t *testing.T) {
 	f, client := fixtureCoreFeed(t, topicGroups)
 	groups := []serviceapi.Group{{Tag: "stale", Selected: "old-node"}}
 	f.consume(coreEvent{generation: f.generation, groups: &groups})
-	if err := moduleapp.WriteServiceState(f.h.server.options.StateFile, "ready", 12, 1, 1, "", moduleapp.ServiceIdentity{Backend: "tun", StartedAtMillis: 2000}); err != nil {
+	if err := moduleapp.WriteServiceState(f.h.server.options.StateFile, "ready", 12, 1, 1, "", moduleapp.ServiceIdentity{Backend: "ebpf", StartedAtMillis: 2000}); err != nil {
 		t.Fatal(err)
 	}
 	f.flushGroups()
@@ -467,7 +467,7 @@ func TestCoreModeEventsUpdateStatusWithoutGroupsOrRPC(t *testing.T) {
 	if len(client.messages) != 0 {
 		t.Fatal("旧 generation 模式帧越过门禁")
 	}
-	if err := moduleapp.WriteServiceState(f.h.server.options.StateFile, "ready", 12, 1, 1, "", moduleapp.ServiceIdentity{Backend: "tun", StartedAtMillis: 2000}); err != nil {
+	if err := moduleapp.WriteServiceState(f.h.server.options.StateFile, "ready", 12, 1, 1, "", moduleapp.ServiceIdentity{Backend: "ebpf", StartedAtMillis: 2000}); err != nil {
 		t.Fatal(err)
 	}
 	f.consume(coreEvent{generation: f.generation, mode: &old})

@@ -9,7 +9,6 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 
 internal val inboundJson = Json { prettyPrint = true }
-internal const val DEFAULT_TUN_IPV6 = "fdfe:dcba:9876::1/126"
 internal val LOCAL_EBPF_DATA_PLANES = listOf("socket_assign", "cgroup")
 internal val SHARED_EBPF_DATA_PLANES = listOf("socket_assign", "packet_rewrite")
 
@@ -20,7 +19,6 @@ internal fun JsonObject.flagAt(key: String, default: Boolean = false): Boolean =
     (this[key] as? JsonPrimitive)?.booleanOrNull ?: default
 internal fun JsonObject.ebpfDnsMode(): String = textAt("dns_mode").ifBlank { "respect_policy" }
 internal fun JsonObject.ebpfDataPlane(): String = textAt("data_plane").ifEmpty { "socket_assign" }
-internal fun JsonObject.tunDnsMode(): String = textAt("dns_mode").ifEmpty { "hijack" }
 internal fun JsonObject.listAt(key: String): List<String> = when (val value = this[key]) {
     is JsonArray -> value.map { (it as JsonPrimitive).content }
     is JsonPrimitive -> listOfNotNull(value.contentOrNull).filter(String::isNotBlank)
@@ -46,15 +44,6 @@ internal fun JsonObject.withEbpfDataPlane(path: String, value: String): JsonObje
 }
 
 internal fun stringArray(values: List<String>): JsonArray = JsonArray(values.map(::JsonPrimitive))
-
-internal fun JsonObject.withTunIpv6(enabled: Boolean): JsonObject {
-    val addresses = listAt("address")
-    return withFields("address" to stringArray(
-        if (enabled) {
-            if (addresses.any { ':' in it }) addresses else addresses + DEFAULT_TUN_IPV6
-        } else addresses.filterNot { ':' in it }
-    ))
-}
 
 internal fun JsonObject.withFilter(includeKey: String, excludeKey: String, mode: String, values: List<String>): JsonObject {
     require(mode in setOf("all", "include", "exclude"))

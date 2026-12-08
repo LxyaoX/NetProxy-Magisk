@@ -30,7 +30,6 @@ internal data class InboundUiState(
     val isLoading: Boolean = false,
     val applyingField: String? = null,
     val requiresReload: Boolean = false,
-    val pendingBackend: String? = null,
     val failedDraft: InboundDraft? = null,
     val draft: JsonObject? = null,
     val diagnostic: String? = null,
@@ -45,7 +44,7 @@ internal data class InboundUiState(
     val hasPendingChanges: Boolean get() = draft != null || failedDraft != null
     val canReviewDraft: Boolean get() = failedDraft != null || (requiresReload && draft != null)
     val hasConfiguration: Boolean get() = snapshot?.status != null && !requiresReload
-    val editable: Boolean get() = hasConfiguration && (applyingField == null || applyingField == backend) && pendingBackend == null
+    val editable: Boolean get() = hasConfiguration && (applyingField == null || applyingField == backend)
 
     fun draftForReview(): InboundDraft? {
         failedDraft?.let { return it }
@@ -69,7 +68,7 @@ internal class InboundViewModel(
     fun refresh() {
         if (state.value.isLoading || state.value.isSaving || state.value.hasPendingChanges ||
             (state.value.requiresReload && state.value.snapshot != null)) return
-        mutableState.update { it.copy(isLoading = true, error = "", errorCode = "", pendingBackend = null) }
+        mutableState.update { it.copy(isLoading = true, error = "", errorCode = "") }
         refreshJob = viewModelScope.launch {
             try {
                 val snapshot = repository.load()
@@ -93,26 +92,6 @@ internal class InboundViewModel(
         }
     }
 
-    fun requestBackend(backend: String) {
-        if (!state.value.editable || state.value.isSaving) return
-        require(backend in setOf("ebpf", "tun"))
-        mutate("backend", write = {
-            applyPending()
-            val status = repository.status()
-            if (status.requiresBackendSwitch(backend)) {
-                if (viewModelScope.isActive) mutableState.update { it.copy(pendingBackend = backend) }
-            } else if (backend != state.value.backend) applyChoice("backend", backend)
-            else mutableState.update { it.copy(snapshot = it.snapshot?.copy(status = status)) }
-        }, afterWrite = ::restoreFailedBackend)
-    }
-
-    fun cancelBackendSwitch() = mutableState.update { it.copy(pendingBackend = null) }
-    fun confirmBackendSwitch() {
-        val backend = state.value.pendingBackend ?: return
-        cancelBackendSwitch()
-        mutate("backend", write = { applyChoice("backend", backend, confirmed = true) }, afterWrite = ::restoreFailedBackend)
-    }
-
     fun setRootPolicy(policy: String) {
         require(policy in setOf("default", "include", "exclude"))
         if (!state.value.editable || state.value.isSaving || policy == state.value.snapshot?.rootPolicy) return
@@ -129,7 +108,6 @@ internal class InboundViewModel(
         it.withPath(listOf("local", "enabled"), JsonPrimitive(value != "shared"))
             .withPath(listOf("shared", "enabled"), JsonPrimitive(value != "local"))
     }
-    fun setTunIpv6(enabled: Boolean) = edit { it.withTunIpv6(enabled) }
     fun setFilter(include: String, exclude: String, mode: String, values: List<String>, backend: String = state.value.backend, revision: String? = null) =
         edit(backend, revision) { it.withFilter(include, exclude, mode, values) }
 
@@ -190,36 +168,24 @@ internal class InboundViewModel(
         }
     }
 
-    private suspend fun applyChoice(partition: String, value: String, confirmed: Boolean = false) {
+    private suspend fun applyChoice(partition: String, value: String) {
         val snapshot = state.value.snapshot!!.partitions.getValue(partition)
         val content = inboundJson.encodeToString(JsonObject(mapOf(partition to JsonPrimitive(value))))
         val draft = InboundDraft(partition, ConfigSnapshot(content, snapshot.revision))
         try {
-            val result = repository.apply("inbound/$partition", content, snapshot.revision, confirmed)
+            val result = repository.apply("inbound/$partition", content, snapshot.revision)
             mutableState.update { current ->
                 val previous = current.snapshot!!
                 current.copy(snapshot = previous.copy(
-                    backend = if (partition == "backend") value else previous.backend,
                     partitions = previous.partitions + (partition to ConfigSnapshot(content, result.revision)),
                     status = result.status
                 ))
             }
-        } catch (error: InboundSwitchConfirmationRequired) {
-            if (viewModelScope.isActive) mutableState.update { it.copy(pendingBackend = value) }
         } catch (error: Exception) {
             if (error is CancellationException) throw error
             mutableState.update { it.copy(failedDraft = draft) }
             throw error
         }
-    }
-
-    private suspend fun restoreFailedBackend() {
-        if (state.value.failedDraft?.partition != "backend") return
-        val restored = try { repository.load() } catch (error: Exception) {
-            if (error is CancellationException) throw error
-            null
-        }
-        if (restored != null) mutableState.update { it.copy(snapshot = restored) }
     }
 
     fun restart() {

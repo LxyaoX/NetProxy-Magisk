@@ -4,7 +4,7 @@ NetProxy 的分流行为由四层共同决定：
 
 1. 主配置 `experimental.clash_api.default_mode` 与规则的 `clash_mode` 条件。
 2. sing-box 路由规则与规则集。
-3. 所选入站的应用、接口和地址筛选；eBPF 的本机/共享网络提前绕过或 TUN 的原生路由范围。
+3. eBPF 的本机/共享网络应用、接口和地址筛选与提前绕过。
 4. Wi-Fi 自动策略对运行时模式的临时评估。
 
 ## 出站模式
@@ -15,7 +15,7 @@ NetProxy 的分流行为由四层共同决定：
 
 ### `Proxy`（代理）
 
-将进入 sing-box 的流量交给代理出站，适合测试节点或判断规则问题。eBPF 启用路径的 `bypass_rule_set` 或 TUN 的 `route_exclude_address` 等绕过仍会生效。
+将进入 sing-box 的流量交给代理出站，适合测试节点或判断规则问题。eBPF 启用路径的 `bypass_rule_set` 等绕过仍会生效。
 
 ### `Direct`（直连）
 
@@ -60,7 +60,7 @@ NetProxy 的分流行为由四层共同决定：
 
 应用黑白名单、私网绕过和共享网络来源过滤也可能在进入普通路由前改变流量路径，排障时需要一并确认。
 
-TUN 使用 `route_address`、`route_exclude_address` 及对应规则集等原生字段，不把 eBPF bypass 字段转换过去。TUN 端口绕过使用主配置的 `action: "bypass"` pre-match 规则，必须位于 sniff 等终止 pre-match 的规则之前，详见 [TUN 参数](/config/tun)。
+端口绕过使用主配置的 `action: "bypass"` pre-match 规则，必须位于 sniff 等终止 pre-match 的规则之前。
 
 ## DNS
 
@@ -70,7 +70,7 @@ eBPF 的 `local.dns_mode` 与 `shared.dns_mode` 分别控制两条数据路径�
 - `respect_policy`：仅在流量通过对应数据路径的 UID、来源和地址策略后接管。
 - `off`：不由 eBPF 入站接管 DNS。
 
-本机默认 `respect_policy`，共享默认 `hijack`。TUN 使用自己的 `dns_mode`：默认 `hijack`，也有 `disabled` 与高级 `native`；`dns_address` 默认由上游推导，不能把 native 当作 Android 系统全局 DNS 设置。
+本机默认 `respect_policy`，共享默认 `hijack`；也可选 `hijack` 优先拦截或 `off` 不拦截。
 
 sing-box 侧 DNS 服务器、域名解析策略和 DNS 路由位于 `config/singbox/config.json` 的 `dns` 分区。默认 DNS A/AAAA 查询使用真实的 `dns-proxy` 服务器组，不使用 FakeIP 地址池。DNS 最终出站由 DNS 配置和核心实际模式共同决定；若将兜底 DNS 设置为直连，解析请求可能不经过代理，这是可预期的配置取舍，不等同于核心故障。
 

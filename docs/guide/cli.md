@@ -129,7 +129,7 @@ su -c '/data/adb/modules/netproxy/netproxyctl config read module/auto_start'
 su -c '/data/adb/modules/netproxy/netproxyctl config read inbound'
 su -c '/data/adb/modules/netproxy/netproxyctl config read inbound/backend'
 su -c '/data/adb/modules/netproxy/netproxyctl config read inbound/ebpf'
-su -c '/data/adb/modules/netproxy/netproxyctl config read inbound/tun'
+su -c '/data/adb/modules/netproxy/netproxyctl config read inbound/ebpf'
 su -c '/data/adb/modules/netproxy/netproxyctl config read singbox/dns'
 su -c '/data/adb/modules/netproxy/netproxyctl config read singbox/config.json'
 su -c '/data/adb/modules/netproxy/netproxyctl config check'
@@ -140,7 +140,7 @@ su -c '/data/adb/modules/netproxy/netproxyctl logs show core 100'
 su -c '/data/adb/modules/netproxy/netproxyctl logs export /sdcard/Download/netproxy-diagnostics.tar.gz'
 ```
 
-`ebpf status` 默认返回整理后的 eBPF 能力诊断，`--raw` 返回 sing-box 原始输出；不代表实际 backend，没有 `tun status` 命令。诊断包可能包含脱敏后的 Catalog，分享前请检查内容。
+`ebpf status` 默认返回整理后的 eBPF 能力诊断，`--raw` 返回 sing-box 原始输出；不代表实际 backend。诊断包可能包含脱敏后的 Catalog，分享前请检查内容。
 
 `network wifi-list` 仅查询已保存的 Wi-Fi 名称，不扫描附近网络；JSON 的 `data.ssids` 为字符串数组。`network evaluate` 按提供的真实网络状态应用策略，类型为 `wifi` 或 `not_wifi`。
 
@@ -150,7 +150,7 @@ su -c '/data/adb/modules/netproxy/netproxyctl logs export /sdcard/Download/netpr
 
 `policy groups` 返回核心或持久配置中的策略组。`policy select` 使用原始策略组和成员标签，只支持 Selector。停服时保存配置默认节点；运行时先由核心回读确认，再保存 `default`，无需重载。`policy delay` 仅在运行时请求测速，需再通过 `policy groups` 查看结果。两种操作都不自动重试。
 
-受管入站使用 `inbound` 完整目标与 `inbound/backend`、`inbound/root_policy`、`inbound/app`、`inbound/ebpf`、`inbound/tun` 分区；分区保留对应顶层字段，例如 `{"backend":"tun"}`，不能用 `{}` 删除。Root 策略可用 `{"root_policy":"default"}`、`include`（接管）或 `exclude`（绕过），独立于应用名单。它们共用同一磁盘文件，没有 `config ebpf` 目标。包含实际入站的只读生效配置为 `runtime/config.json`。
+受管入站使用 `inbound` 完整目标与 `inbound/backend`、`inbound/root_policy`、`inbound/app`、`inbound/ebpf` 分区；分区保留对应顶层字段，例如 `{"backend":"ebpf"}`，不能用 `{}` 删除。Root 策略可用 `{"root_policy":"default"}`、`include`（接管）或 `exclude`（绕过），独立于应用名单。它们共用同一磁盘文件，没有 `config ebpf` 目标。包含实际入站的只读生效配置为 `runtime/config.json`。
 
 `config list` 的六个入站目标属于 `category: "inbound"`。运行时准备结果使用 `inbound` 路径字段与 `backend`。切换强杀时中止并保留 journal，需要设备重启后再恢复，不做兜底清理。
 

@@ -11,7 +11,7 @@ su -c '/data/adb/modules/netproxy/netproxyctl logs show service 100'
 su -c '/data/adb/modules/netproxy/netproxyctl logs show core 100'
 ```
 
-查看错误来自原生配置、Provider 引用、入站能力还是核心启动。默认配置没有代理节点也可以启动，但在「代理」页选择节点前，需要代理的流量会被阻断。eBPF 可补充执行 `su -c '/data/adb/modules/netproxy/netproxyctl ebpf status configured'`；TUN 没有独立 status 命令，配置 check 通过不代表实际设备能力足够。失败不会自动换后端。
+查看错误来自原生配置、Provider 引用、入站能力还是核心启动。默认配置没有代理节点也可以启动，但在「代理」页选择节点前，需要代理的流量会被阻断。eBPF 可补充执行 `su -c '/data/adb/modules/netproxy/netproxyctl ebpf status configured'`；配置 check 通过不代表实际设备能力足够。
 
 ## 启动时提示规则集获取失败
 
@@ -35,7 +35,7 @@ su -c 'ls /data/adb/modules/netproxy/config/singbox/rules/remote'
 
 ## 代理模式为什么仍有直连
 
-eBPF 的 `local.bypass_rule_set`、`shared.bypass_rule_set`、私网绕过和应用名单可以在普通路由前放行；TUN 的原生路由范围、接口和地址排除也会影响接管。`Proxy` 模式只处理已进入 sing-box 的流量；测试时检查实际后端的绕过与筛选并重启核心，而不是只修改出站模式。
+eBPF 的 `local.bypass_rule_set`、`shared.bypass_rule_set`、私网绕过和应用名单可以在普通路由前放行。`Proxy` 模式只处理已进入 sing-box 的流量；测试时检查 eBPF 的绕过与筛选并重启核心，而不是只修改出站模式。
 
 ## 升级提示缺少 module.json 或 inbound.json
 

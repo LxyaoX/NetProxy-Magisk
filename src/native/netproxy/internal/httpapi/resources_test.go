@@ -28,10 +28,9 @@ const resourceTestModule = `{
 }`
 
 const resourceTestInbound = `{
-  "backend": "tun", "root_policy": "default",
+  "backend": "ebpf", "root_policy": "default",
   "app": {"enabled": false, "mode": "blacklist", "proxy_apps": [], "bypass_apps": []},
-  "ebpf": {"type": "ebpf", "tag": "netproxy-in", "local": {"enabled": true}, "shared": {"enabled": false}},
-  "tun": {"type": "tun", "tag": "netproxy-in", "interface_name": "netproxy", "address": ["172.19.0.1/30"], "auto_route": true, "auto_redirect": true}
+  "ebpf": {"type": "ebpf", "tag": "netproxy-in", "local": {"enabled": true}, "shared": {"enabled": false}}
 }`
 
 type resourceResponse struct {
@@ -136,7 +135,7 @@ func TestResourcesReadWhileCoreStopped(t *testing.T) {
 	server := resourceFixture(t)
 	var status service.Status
 	resourceAssertSuccess(t, server, "GET", "/api/v1/service", "", "service.status", &status)
-	if status.State != "stopped" || status.PID != nil || status.ActiveBackend != nil || status.ConfiguredBackend != "tun" || status.OutboundMode != "Rule" {
+	if status.State != "stopped" || status.PID != nil || status.ActiveBackend != nil || status.ConfiguredBackend != "ebpf" || status.OutboundMode != "Rule" {
 		t.Fatalf("停止状态错误: %+v", status)
 	}
 	for _, request := range []struct{ path, code string }{

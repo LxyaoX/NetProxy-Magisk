@@ -33,7 +33,7 @@ runtime/           # 启动时生成的运行时配置
 - `http_clients`：HTTP Client 设置。
 - `services`：Service API 与 Dashboard。
 
-运行时节点 Provider、Auto / Select / Proxy 选择器和受管透明代理入站由 Native 组件生成，不应在主配置中重复定义。主配置可添加 mixed、HTTP 等其他入站，但不能额外定义受管 eBPF/TUN 或占用 `netproxy-in`；冲突会明确报错。主配置可以增加独立命名的自定义出站和[策略分组](./policy-groups)。
+运行时节点 Provider、Auto / Select / Proxy 选择器和受管透明代理入站由 Native 组件生成，不应在主配置中重复定义。主配置可添加 mixed、HTTP 等其他入站，但不能额外定义 eBPF 入站或占用 `netproxy-in`；冲突会明确报错。主配置可以增加独立命名的自定义出站和[策略分组](./policy-groups)。
 
 ### 日志
 
@@ -77,11 +77,11 @@ Wi-Fi 策略只临时使用 `Direct` 或保存的默认模式，不写回主配�
 
 - 核心日志输出到 `stderr`，由模块统一保存；缓存、Dashboard 与规则文件使用模块目录。
 - mixed 入站和两个 API 仅监听本机，端口保持 `7080`、`9999`（Clash）与 `9090`（Service）。
-- 不复制上游的示例 Provider、出站和 eBPF 入站，继续由 Catalog 与 `config/inbound/inbound.json` 生成。只输出选中的 eBPF 或 TUN，应用与接口策略按所选后端的原生语义生效。
+- 不复制上游的示例 Provider、出站和 eBPF 入站，继续由 Catalog 与 `config/inbound/inbound.json` 生成。只输出受管 eBPF 入站，应用与接口策略按其原生语义生效。
 - 路由末尾显式保留 `Rule` 的 Proxy 兜底，与原 `route.final` 行为一致，便于修改默认模式后继续切回规则模式。
 - 模式名称使用 `Proxy` 与 `RuleAllowAds`，对应代理与规则（允许广告）；路由和 DNS 匹配行为保持一致。
 
-远程规则使用 `geosite/` 与 `geoip/` 标签，内置文件放在 `rules/remote/geosite/` 与 `rules/remote/geoip/`，内核启动时直接读取这些文件；`update_interval` 只驱动后台更新，启动阶段不联网。升级会整体替换内置规则，启动前会清空内核的规则集缓存记录，避免旧摘要触发在线重下。保留个人主配置时不会自动替换其规则标签；如需采用新默认规则，应同时更新主配置和入站 `ebpf.local.bypass_rule_set`、`ebpf.shared.bypass_rule_set`，默认绕过标签均为 `geoip/cn`。TUN 的接管/绕过规则集按其原生字段单独配置。
+远程规则使用 `geosite/` 与 `geoip/` 标签，内置文件放在 `rules/remote/geosite/` 与 `rules/remote/geoip/`，内核启动时直接读取这些文件；`update_interval` 只驱动后台更新，启动阶段不联网。升级会整体替换内置规则，启动前会清空内核的规则集缓存记录，避免旧摘要触发在线重下。保留个人主配置时不会自动替换其规则标签；如需采用新默认规则，应同时更新主配置和入站 `ebpf.local.bypass_rule_set`、`ebpf.shared.bypass_rule_set`，默认绕过标签均为 `geoip/cn`。
 
 ### 在管理器中编辑
 

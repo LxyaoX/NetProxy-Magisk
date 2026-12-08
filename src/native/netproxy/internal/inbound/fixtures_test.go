@@ -11,7 +11,7 @@ import (
 )
 
 func TestAnonymousNativeFixtures(t *testing.T) {
-	for _, name := range []string{"ebpf-local", "ebpf-shared", "ebpf-both", "tun"} {
+	for _, name := range []string{"ebpf-local", "ebpf-shared", "ebpf-both"} {
 		t.Run(name, func(t *testing.T) {
 			path := filepath.Join("testdata", name+".json")
 			content, err := os.ReadFile(path)

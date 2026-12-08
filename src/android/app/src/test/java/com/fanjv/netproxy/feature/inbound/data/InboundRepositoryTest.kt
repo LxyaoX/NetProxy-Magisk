@@ -8,12 +8,16 @@ import com.fanjv.netproxy.feature.settings.data.ConfigRepository
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import org.junit.Assert.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.io.File
 
+/** 入站分区读取与写入的接口契约。 */
 class InboundRepositoryTest {
     @get:Rule val folder = TemporaryFolder()
 
@@ -45,10 +49,10 @@ class InboundRepositoryTest {
         val loaded = repo.load()
         assertEquals("ebpf", loaded.backend)
         assertEquals("default", loaded.rootPolicy)
-        assertEquals(setOf("ebpf", "tun"), loaded.native.keys)
+        assertEquals(setOf("ebpf"), loaded.native.keys)
         assertNull(loaded.status!!.activeBackend)
-        assertEquals("tun-revision", loaded.partitions.getValue("tun").revision)
-        assertEquals(listOf("inbound/backend", "inbound/root_policy", "inbound/ebpf", "inbound/tun"),
+        assertEquals("ebpf-revision", loaded.partitions.getValue("ebpf").revision)
+        assertEquals(listOf("inbound/backend", "inbound/root_policy", "inbound/ebpf"),
             calls.filter { it.path == "/config" }.map { it.target })
         assertEquals("/service", calls.last().path)
     }
@@ -67,78 +71,8 @@ class InboundRepositoryTest {
         assertEquals(listOf("singbox/config.json"), calls.map { it.target })
     }
 
-    @Test fun runningSwitchRequiresConfirmationBeforeAnyWrite() = runBlocking {
-        var writes = 0
-        val repo = repository { args ->
-            if (args.path == "/service") status("ready", "ebpf", "ebpf")
-            else { writes++; output("""{"revision":"saved"}""") }
-        }
-        try {
-            repo.apply("inbound/backend", """{"backend":"tun"}""", "backend-revision")
-            fail("运行中切换必须确认")
-        } catch (_: InboundSwitchConfirmationRequired) {}
-        assertEquals(0, writes)
-    }
-
-    @Test fun confirmedSwitchUsesPartitionRevisionAndWriteTransaction() = runBlocking {
-        var applied = false
-        val repo = repository { args ->
-            if (args.path == "/service") {
-                if (applied) status("ready", "tun", "tun") else status("ready", "ebpf", "ebpf")
-            } else {
-                args.assertConfig("PUT", "inbound/backend", "backend-revision")
-                assertEquals("""{"backend":"tun"}""", args.text("content"))
-                assertTrue(args.mutation)
-                applied = true
-                output("""{"revision":"new-revision"}""")
-            }
-        }
-        assertEquals("new-revision", repo.apply("inbound/backend", """{"backend":"tun"}""", "backend-revision", true).revision)
-        assertTrue(folder.root.listFiles()!!.isEmpty())
-    }
-
-    @Test fun stoppedSwitchDoesNotStartServiceOrWorker() = runBlocking {
-        var applied = false
-        val calls = mutableListOf<ApiTestRequest>()
-        val repo = repository { args ->
-            calls += args
-            if (args.path == "/service") status("stopped", if (applied) "tun" else "ebpf", null)
-            else { applied = true; output("""{"revision":"saved"}""") }
-        }
-        assertEquals("saved", repo.apply("inbound/backend", """{"backend":"tun"}""", "read").revision)
-        assertTrue(calls.filter { it.path.startsWith("/service") }.all { it.path == "/service" })
-    }
-
-    @Test fun unconfirmedActiveBackendNeverReturnsSaveSuccess() = runBlocking {
-        for (active in listOf(null, "ebpf")) {
-            var applied = false
-            val repo = repository { args ->
-                if (args.path == "/service") {
-                    if (applied) status("ready", "tun", active) else status("ready", "ebpf", "ebpf")
-                } else { applied = true; output("""{"revision":"saved"}""") }
-            }
-            try {
-                repo.apply("inbound/backend", """{"backend":"tun"}""", "read", true)
-                fail("未确认实际后端不能显示成功")
-            } catch (error: ModuleApiException) {
-                assertEquals("inbound.not_confirmed", error.resultCode)
-            }
-        }
-    }
-
-    @Test fun unselectedPartitionCanSaveWithoutChangingActiveBackend() = runBlocking {
-        val repo = repository { args ->
-            if (args.path == "/service") status("ready", "ebpf", "ebpf")
-            else {
-                assertEquals("inbound/tun", args.target)
-                output("""{"revision":"tun-saved"}""")
-            }
-        }
-        assertEquals("tun-saved", repo.apply("inbound/tun", """{"tun":{"type":"tun","tag":"netproxy-in"}}""", "tun-read").revision)
-    }
-
     @Test fun conflictsAndNativeFailuresAreNotRetried() = runBlocking {
-        for (code in listOf("config.conflict", "tun.start_failed", "inbound.restart_required")) {
+        for (code in listOf("config.conflict", "ebpf.start_failed", "inbound.restart_required")) {
             var writes = 0
             val repo = repository { args ->
                 if (args.path == "/service") status("ready", "ebpf", "ebpf")
@@ -148,7 +82,7 @@ class InboundRepositoryTest {
                 }
             }
             try {
-                repo.apply("inbound/backend", """{"backend":"tun"}""", "stale", true)
+                repo.apply("inbound/ebpf", """{"ebpf":{"type":"ebpf","tag":"netproxy-in"}}""", "stale")
                 fail("应保留错误")
             } catch (error: ModuleApiException) { assertEquals(code, error.resultCode) }
             assertEquals(1, writes)
@@ -158,44 +92,25 @@ class InboundRepositoryTest {
 
     @Test fun configuredAndActiveBackendNeverFallBackToEachOther() {
         val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
-        val value = json.decodeFromString<ServiceStatusSnapshot>("""{"state":"ready","configured_backend":"tun","active_backend":null}""")
-        assertEquals("tun", value.configuredBackend)
+        val value = json.decodeFromString<ServiceStatusSnapshot>("""{"state":"ready","configured_backend":"ebpf","active_backend":null}""")
+        assertEquals("ebpf", value.configuredBackend)
         assertNull(value.activeBackend)
         val missing = json.decodeFromString<ServiceStatusSnapshot>("""{"state":"ready"}""")
         assertEquals("", missing.configuredBackend)
         assertNull(missing.activeBackend)
     }
 
-    @Test fun manuallyChangedConfiguredBackendStillRequiresConfirmationAgainstActual() = runBlocking {
-        for (active in listOf("ebpf", null)) {
-            var writes = 0
-            val repo = repository { args ->
-                if (args.path == "/service") status("ready", "tun", active)
-                else { writes++; output("""{"revision":"saved"}""") }
-            }
-            assertTrue(repo.requiresSwitchConfirmation("inbound/backend", """{"backend":"tun"}"""))
-            assertTrue(repo.requiresSwitchConfirmation("inbound", """{"backend":"tun"}"""))
-            try {
-                repo.apply("inbound/backend", """{"backend":"tun"}""", "read")
-                fail("必须以实际后端判断是否切换")
-            } catch (_: InboundSwitchConfirmationRequired) {}
-            assertEquals(0, writes)
-        }
-        val repo = repository { _ -> status("ready", "tun", "ebpf") }
-        assertFalse(repo.requiresSwitchConfirmation("inbound/backend", """{"backend":"ebpf"}"""))
-    }
-
-    @Test fun stoppedInactivePartitionReadsStatusWithoutInventingRunningState() = runBlocking {
+    @Test fun stoppedPartitionWriteReadsStatusWithoutInventingRunningState() = runBlocking {
         val calls = mutableListOf<ApiTestRequest>()
         val repo = repository { args ->
             calls += args
             if (args.path == "/service") status("stopped", "ebpf", null)
             else {
-                args.assertConfig("PUT", "inbound/tun", "tun-read")
-                output("""{"revision":"tun-saved"}""")
+                args.assertConfig("PUT", "inbound/ebpf", "ebpf-read")
+                output("""{"revision":"ebpf-saved"}""")
             }
         }
-        assertEquals("tun-saved", repo.apply("inbound/tun", """{"tun":{"type":"tun","tag":"netproxy-in"}}""", "tun-read").revision)
+        assertEquals("ebpf-saved", repo.apply("inbound/ebpf", """{"ebpf":{"type":"ebpf","tag":"netproxy-in"}}""", "ebpf-read").revision)
         assertEquals(3, calls.size)
         assertEquals("/service", calls.first().path)
         assertEquals("/service", calls.last().path)

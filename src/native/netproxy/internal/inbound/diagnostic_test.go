@@ -13,7 +13,7 @@ import (
 )
 
 func TestResolveProbeOptionsUsesConfiguredScope(t *testing.T) {
-	config := fixture(t, "ebpf", `{"type":"ebpf","tag":"netproxy-in","network":["tcp","udp"],"local":{"enabled":true},"shared":{"enabled":true,"interface":["wlan2","wlan0"]}}`, "")
+	config := fixture(t, `{"type":"ebpf","tag":"netproxy-in","network":["tcp","udp"],"local":{"enabled":true},"shared":{"enabled":true,"interface":["wlan2","wlan0"]}}`)
 	native, err := config.EBPFOptions()
 	if err != nil {
 		t.Fatal(err)
@@ -36,7 +36,7 @@ func TestProbeNativeDefaultsAndInvalidScopes(t *testing.T) {
 	if err != nil || defaults.CoreMode != "local" || defaults.LocalDataPlane != "socket_assign" || defaults.SharedDataPlane != "socket_assign" || !defaults.IPv6 || !reflect.DeepEqual(defaults.Network, []string{"tcp", "udp"}) {
 		t.Fatal(defaults, err)
 	}
-	config := fixture(t, "ebpf", `{"type":"ebpf","tag":"netproxy-in","local":{"enabled":false,"ipv6":false},"shared":{"enabled":true,"interface":"wlan2","ipv6":false}}`, "")
+	config := fixture(t, `{"type":"ebpf","tag":"netproxy-in","local":{"enabled":false,"ipv6":false},"shared":{"enabled":true,"interface":"wlan2","ipv6":false}}`)
 	native, _ := config.EBPFOptions()
 	shared, err := ResolveProbeOptions(native, "configured")
 	if err != nil || shared.CoreMode != "shared" || shared.IPv6 || shared.Interface != "wlan2" {
@@ -45,7 +45,7 @@ func TestProbeNativeDefaultsAndInvalidScopes(t *testing.T) {
 	if all, err := ResolveProbeOptions(native, "all"); err != nil || all.CoreMode != "all" {
 		t.Fatal(all, err)
 	}
-	for _, scope := range []string{"legacy", "tun", "disabled"} {
+	for _, scope := range []string{"legacy", "disabled", "tc"} {
 		if _, err := ResolveProbeOptions(native, scope); err == nil {
 			t.Fatalf("接受非法诊断范围: %s", scope)
 		}
@@ -88,7 +88,7 @@ func TestRunProbeUsesNativeOptionsAndPropagatesCancellation(t *testing.T) {
 }
 
 func TestResolveProbeOptionsSupportsExplicitScopes(t *testing.T) {
-	config := fixture(t, "ebpf", `{"type":"ebpf","tag":"netproxy-in","local":{"enabled":true,"data_plane":"socket_assign","ipv6":false},"shared":{"enabled":true,"data_plane":"socket_assign","ipv6":true,"interface":"wlan2"}}`, "")
+	config := fixture(t, `{"type":"ebpf","tag":"netproxy-in","local":{"enabled":true,"data_plane":"socket_assign","ipv6":false},"shared":{"enabled":true,"data_plane":"socket_assign","ipv6":true,"interface":"wlan2"}}`)
 	native, err := config.EBPFOptions()
 	if err != nil {
 		t.Fatal(err)
@@ -111,7 +111,7 @@ func TestResolveProbeOptionsSupportsExplicitScopes(t *testing.T) {
 }
 
 func TestProbeUsesConfiguredCgroupAndFakeIPICMP(t *testing.T) {
-	config := fixture(t, "ebpf", `{"type":"ebpf","tag":"netproxy-in","fakeip_icmp":"reply","local":{"enabled":true,"data_plane":"cgroup","cgroup_path":"/sys/fs/cgroup/test"},"shared":{"enabled":true,"interface":"wlan2"}}`, "")
+	config := fixture(t, `{"type":"ebpf","tag":"netproxy-in","fakeip_icmp":"reply","local":{"enabled":true,"data_plane":"cgroup","cgroup_path":"/sys/fs/cgroup/test"},"shared":{"enabled":true,"interface":"wlan2"}}`)
 	native, err := config.EBPFOptions()
 	if err != nil {
 		t.Fatal(err)

@@ -143,8 +143,6 @@ internal fun SingBoxJsonEditScreen(
     DisposableEffect(documentId) {
         onDispose { formatJob?.cancel() }
     }
-    var showBackendConfirmation by remember { mutableStateOf(false) }
-    var confirmedBackendSwitch by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf("") }
     var schemaIssues by remember { mutableStateOf(emptyList<SingBoxSchemaIssue>()) }
     var showSchemaIssuesDialog by rememberSaveable(documentId) { mutableStateOf(false) }
@@ -186,7 +184,7 @@ internal fun SingBoxJsonEditScreen(
     val formatError = stringResource(R.string.json_format_error)
     val savedMessage = stringResource(R.string.json_saved)
     val canSave = isEditable && hasLoaded && documentRevision.isNotEmpty() && controller.isModified &&
-            !controller.isComposing && !isSaving && !showBackendConfirmation
+            !controller.isComposing && !isSaving
 
     val documentVersion = controller.documentVersion
     LaunchedEffect(documentVersion) {
@@ -255,8 +253,6 @@ internal fun SingBoxJsonEditScreen(
     }
 
     fun saveDocument() {
-        val confirmed = confirmedBackendSwitch
-        confirmedBackendSwitch = false
         val version = controller.documentVersion
         val expectedRevision = documentRevision
         val text = controller.getText(controller.lineEnding)
@@ -268,9 +264,7 @@ internal fun SingBoxJsonEditScreen(
 
         val onComplete: (SingBoxDocumentSaveResult) -> Unit = { result ->
             isSaving = false
-            if (result.confirmationRequired) {
-                showBackendConfirmation = true
-            } else if (result.success) {
+            if (result.success) {
                 documentRevision = result.revision
                 controller.markSaved(version)
                 coroutineScope.launch {
@@ -321,7 +315,6 @@ internal fun SingBoxJsonEditScreen(
                             documentId,
                             formatted,
                             expectedRevision,
-                            confirmBackendSwitch = confirmed,
                             onComplete,
                         )
                         submitted = true
@@ -450,7 +443,7 @@ internal fun SingBoxJsonEditScreen(
                         controller = controller,
                         language = EditorLanguage.PlainText,
                         colors = editorColors,
-                        readOnly = !isEditable || !hasLoaded || isSaving || showBackendConfirmation,
+                        readOnly = !isEditable || !hasLoaded || isSaving,
                         softWrap = softWrap,
                         symbols = emptyList(),
                         completionProvider = completionProvider.takeIf {
@@ -477,7 +470,7 @@ internal fun SingBoxJsonEditScreen(
                 }
             }
 
-            val toolbarEnabled = hasLoaded && !isSaving && !showBackendConfirmation
+            val toolbarEnabled = hasLoaded && !isSaving
             EditorActionBar(
                 backdrop = backdrop,
                 modifier = Modifier.align(Alignment.BottomCenter)
@@ -535,31 +528,6 @@ internal fun SingBoxJsonEditScreen(
             AppSnackbarHost(
                 snackbarHostState,
                 Modifier.align(Alignment.BottomCenter).padding(bottom = toolbarInset + 8.dp),
-            )
-        }
-    }
-
-    OverlayDialog(
-        show = showBackendConfirmation,
-        title = stringResource(R.string.inbound_switch_title),
-        summary = stringResource(R.string.inbound_switch_warning),
-        onDismissRequest = { showBackendConfirmation = false },
-    ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            AppDialogButton(
-                text = stringResource(android.R.string.cancel),
-                onClick = { showBackendConfirmation = false },
-                modifier = Modifier.weight(1f),
-            )
-            AppDialogButton(
-                text = stringResource(R.string.save_text),
-                onClick = {
-                    showBackendConfirmation = false
-                    confirmedBackendSwitch = true
-                    saveDocument()
-                },
-                modifier = Modifier.weight(1f),
-                role = DialogActionRole.Primary,
             )
         }
     }

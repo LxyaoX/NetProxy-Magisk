@@ -71,7 +71,7 @@ const success = (...args) => {
 };
 const documents = success('config', 'list');
 assert.deepEqual(documents.filter(item => item.category === 'inbound').map(item => item.id),
-  ['inbound', 'inbound/backend', 'inbound/root_policy', 'inbound/app', 'inbound/ebpf', 'inbound/tun']);
+  ['inbound', 'inbound/backend', 'inbound/root_policy', 'inbound/app', 'inbound/ebpf']);
 assert.equal(new Set(documents.map(item => item.id)).size, documents.length);
 const modulePath = join(moduleDir, 'config', 'module.json');
 const moduleConfig = JSON.parse(readFileSync(modulePath, 'utf8'));
@@ -123,7 +123,7 @@ assert.equal(stopped.pid, null);
 assert.equal(stopped.worker_pid, null);
 const inboundPath = join(moduleDir, 'config', 'inbound', 'inbound.json');
 const template = JSON.parse(readFileSync(inboundPath, 'utf8'));
-for (const target of ['inbound', 'inbound/backend', 'inbound/root_policy', 'inbound/app', 'inbound/ebpf', 'inbound/tun']) {
+for (const target of ['inbound', 'inbound/backend', 'inbound/root_policy', 'inbound/app', 'inbound/ebpf']) {
   const document = documents.find(item => item.id === target);
   assert.equal(document.editable, true);
   const read = success('config', 'read', target);
@@ -149,16 +149,13 @@ for (const target of ['ebpf', 'runtime/ebpf.json', 'inbound/unknown', 'module/se
   assert.equal(run('config', 'read', target).ok, false);
   assert.equal(run('config', 'apply', target, inboundPath).ok, false);
 }
-assert.equal(run('tun', 'status').code, 'usage.invalid');
-for (const backend of ['ebpf', 'tun']) {
-  template.backend = backend;
-  writeFileSync(inboundPath, JSON.stringify(template));
-  const status = success('service', 'status');
-  assert.equal(status.configured_backend, backend);
-  assert.equal(status.active_backend, null);
-  assert.equal(status.pid, null);
-  assert.equal(['stopped', 'failed'].includes(status.state), true);
-}
+template.backend = 'ebpf';
+writeFileSync(inboundPath, JSON.stringify(template));
+const status = success('service', 'status');
+assert.equal(status.configured_backend, 'ebpf');
+assert.equal(status.active_backend, null);
+assert.equal(status.pid, null);
+assert.equal(['stopped', 'failed'].includes(status.state), true);
 NODE
 
 grep -q '"external_controller": "127.0.0.1:9999"' "$SINGBOX_DIR/config.json"

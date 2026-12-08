@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>Android 系统级 sing-box 透明代理模块</strong><br>
-  eBPF / TUN · 节点与订阅 · 分应用代理 · 共享网络
+  eBPF · 节点与订阅 · 分应用代理 · 共享网络
 </p>
 
 <p align="center">
@@ -34,7 +34,7 @@
 
 ## 项目简介
 
-NetProxy 是面向已 Root Android 设备的系统级透明代理模块，支持 **Magisk、KernelSU 与 APatch**。使用 sing-box，通过 eBPF 或 TUN + auto_redirect 接管流量。
+NetProxy 是面向已 Root Android 设备的系统级透明代理模块，支持 **Magisk、KernelSU 与 APatch**。使用 sing-box，通过 eBPF 接管流量。
 
 日常操作可使用随模块提供的 Android 管理器，也可通过终端式模块 WebUI、CLI 或 sing-box Dashboard 管理。节点与订阅在服务停止时仍可浏览和编辑。
 
@@ -46,7 +46,7 @@ NetProxy 是面向已 Root Android 设备的系统级透明代理模块，支持
 
 ## 主要功能
 
-- **透明代理**：eBPF 或 TUN 接管 TCP、UDP 与 DNS，支持热点和 USB 共享网络。
+- **透明代理**：eBPF 接管 TCP、UDP 与 DNS，支持热点和 USB 共享网络。
 - **节点与订阅**：导入节点链接、节点文本、Clash YAML 和 sing-box JSON；支持订阅筛选、请求头、流量信息与自动更新。
 - **节点选择与测速**：手动选择或自动优选，服务停止时也可测速。
 - **分应用代理**：黑名单 / 白名单，按 Android 用户分别配置，支持应用分身。
@@ -57,7 +57,7 @@ NetProxy 是面向已 Root Android 设备的系统级透明代理模块，支持
 
 运行环境为 `arm64-v8a` Android 设备与 Magisk、KernelSU 或 APatch，使用 Root 权限接管流量。
 
-全新安装默认使用 TUN 接管本机流量，可在“设置 → 入站设置”中切换至 eBPF。保留数据升级沿用所选后端。设备能力要求与安装选项见[安装与升级](https://lxyaox.github.io/NetProxy-Magisk/guide/installation)。
+全新安装默认使用 eBPF 接管本机流量。设备能力要求与安装选项见[安装与升级](https://lxyaox.github.io/NetProxy-Magisk/guide/installation)。
 
 1. 从 [Releases](https://github.com/LxyaoX/NetProxy-Magisk/releases) 下载 `NetProxy_<版本>_<构建号>.zip`，内含模块和 Android 管理器。
 2. 在 Root 管理器中刷入，按提示选择数据保留方式及是否安装管理器；等待安装完成。
@@ -72,7 +72,7 @@ NetProxy 是面向已 Root Android 设备的系统级透明代理模块，支持
 |---|---|
 | 安装与首次配置 | [安装与升级](https://lxyaox.github.io/NetProxy-Magisk/guide/installation) · [快速开始](https://lxyaox.github.io/NetProxy-Magisk/guide/quick-start) |
 | 节点、订阅与测速 | [节点与订阅](https://lxyaox.github.io/NetProxy-Magisk/guide/nodes-subscriptions) |
-| 入站、分应用与共享网络 | [入站配置](https://lxyaox.github.io/NetProxy-Magisk/config/inbound) · [eBPF](https://lxyaox.github.io/NetProxy-Magisk/config/ebpf) · [TUN](https://lxyaox.github.io/NetProxy-Magisk/config/tun) |
+| 入站、分应用与共享网络 | [入站配置](https://lxyaox.github.io/NetProxy-Magisk/config/inbound) · [eBPF](https://lxyaox.github.io/NetProxy-Magisk/config/ebpf) |
 | 网络自动切换 | [Wi-Fi 自动策略](https://lxyaox.github.io/NetProxy-Magisk/guide/wifi-policy) |
 | 路由、DNS 与策略组 | [配置参考](https://lxyaox.github.io/NetProxy-Magisk/config/singbox) · [策略分组](https://lxyaox.github.io/NetProxy-Magisk/config/policy-groups) |
 | 终端、面板与第三方客户端 | [CLI](https://lxyaox.github.io/NetProxy-Magisk/guide/cli) · [控制面板与 API](https://lxyaox.github.io/NetProxy-Magisk/guide/control-panel) |

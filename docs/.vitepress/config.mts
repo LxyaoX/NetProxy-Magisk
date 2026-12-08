@@ -7,7 +7,7 @@ const siteUrl = `${siteOrigin}${basePath.replace(/\/$/, '')}`
 
 export default defineConfig({
   title: 'NetProxy',
-  description: 'Android sing-box 透明代理模块，支持 eBPF 与 TUN、节点与订阅、分应用代理和共享网络。',
+  description: 'Android sing-box 透明代理模块，支持 eBPF 透明代理、节点与订阅、分应用代理和共享网络。',
   lang: 'zh-CN',
   base: basePath,
   cleanUrls: true,
@@ -142,7 +142,6 @@ export default defineConfig({
             { text: 'module.json', link: '/config/module' },
             { text: '入站配置', link: '/config/inbound' },
             { text: 'eBPF 原生参数', link: '/config/ebpf' },
-            { text: 'TUN 原生参数', link: '/config/tun' },
             { text: 'sing-box 配置与运行时', link: '/config/singbox' },
             { text: '路由与 DNS', link: '/config/routing' },
             { text: '策略分组配置', link: '/config/policy-groups' },

@@ -90,26 +90,24 @@ func TestCommandContextQueriesEachUserOnceAndReportsMissing(t *testing.T) {
 	t.Setenv("NETPROXY_TEST_COMMAND_MODE", "packages")
 	t.Setenv("NETPROXY_TEST_COMMAND_LOG", logPath)
 	t.Setenv("PATH", directory+string(os.PathListSeparator)+os.Getenv("PATH"))
-	for _, backend := range []string{"ebpf", "tun"} {
-		config := fixture(t, backend, "", "")
-		config.App = AppPolicy{Enabled: true, Mode: "whitelist", ProxyApps: []string{"10:com.example.app", "0:com.example.app", "10:com.example.shared", "0:com.example.app", "10:com.example.missing"}}
-		built, err := config.Build(t.Context())
-		if err != nil {
-			t.Fatal(err)
-		}
-		include, ranges, _, _ := builtFilters(t, built)
-		if !reflect.DeepEqual(include, []uint32{10123, 1010123}) || len(ranges) != 0 {
-			t.Fatalf("多用户或共享 UID 投影错误: %v %v", include, ranges)
-		}
-		if !reflect.DeepEqual(built.MissingPackages, []PackageRef{{UserID: 10, Package: "com.example.missing"}}) {
-			t.Fatal(built)
-		}
+	config := fixture(t, "")
+	config.App = AppPolicy{Enabled: true, Mode: "whitelist", ProxyApps: []string{"10:com.example.app", "0:com.example.app", "10:com.example.shared", "0:com.example.app", "10:com.example.missing"}}
+	built, err := config.Build(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	include, ranges, _, _ := builtFilters(t, built)
+	if !reflect.DeepEqual(include, []uint32{10123, 1010123}) || len(ranges) != 0 {
+		t.Fatalf("多用户或共享 UID 投影错误: %v %v", include, ranges)
+	}
+	if !reflect.DeepEqual(built.MissingPackages, []PackageRef{{UserID: 10, Package: "com.example.missing"}}) {
+		t.Fatal(built)
 	}
 	log, err := os.ReadFile(logPath)
-	if err != nil || string(log) != "10\n0\n10\n0\n" {
+	if err != nil || string(log) != "10\n0\n" {
 		t.Fatalf("不是每次按用户一次查询: %q %v", log, err)
 	}
-	config := fixture(t, "tun", "", "")
+	config = fixture(t, "")
 	config.App = AppPolicy{Enabled: true, Mode: "whitelist", ProxyApps: []string{"10:com.example.app", "10:com.example.missing"}}
 	missing, err := WriteAtomic(t.Context(), filepath.Join(directory, "runtime.json"), config)
 	if err != nil || !reflect.DeepEqual(missing, []PackageRef{{UserID: 10, Package: "com.example.missing"}}) {

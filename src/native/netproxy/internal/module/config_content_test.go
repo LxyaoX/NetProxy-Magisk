@@ -14,7 +14,7 @@ func TestApplyConfigContentRepairsStoppedWholeConfig(t *testing.T) {
 	for _, target := range []string{"module", "inbound", "singbox/config.json"} {
 		for _, broken := range []string{`{"broken":`, `[]`} {
 			t.Run(target+"/"+broken, func(t *testing.T) {
-				options, inboundContent, runtimeContent, _ := inboundApplyFixture(t, "ebpf", false)
+				options, inboundContent, runtimeContent, _ := inboundApplyFixture(t, false)
 				destination, err := ResolveConfig(options, target)
 				if err != nil {
 					t.Fatal(err)
@@ -61,7 +61,7 @@ func TestApplyConfigContentRepairsStoppedWholeConfig(t *testing.T) {
 func TestApplyConfigContentDoesNotRepairBrokenTreeBySection(t *testing.T) {
 	for _, target := range []string{"module/auto_start", "inbound/backend", "singbox/log"} {
 		t.Run(target, func(t *testing.T) {
-			options, _, runtimeContent, _ := inboundApplyFixture(t, "ebpf", false)
+			options, _, runtimeContent, _ := inboundApplyFixture(t, false)
 			destination, err := ResolveConfig(options, target)
 			if err != nil {
 				t.Fatal(err)
@@ -72,7 +72,7 @@ func TestApplyConfigContentDoesNotRepairBrokenTreeBySection(t *testing.T) {
 			}
 			replacement := map[string]string{
 				"module/auto_start": `{"auto_start":true}`,
-				"inbound/backend":   `{"backend":"tun"}`,
+				"inbound/backend":   `{"backend":"ebpf"}`,
 				"singbox/log":       `{"log":{"level":"info"}}`,
 			}[target]
 			for _, validateOnly := range []bool{true, false} {
@@ -90,7 +90,7 @@ func TestApplyConfigContentDoesNotRepairBrokenTreeBySection(t *testing.T) {
 }
 
 func TestApplyConfigContentRepairKeepsRollbackAndRecovery(t *testing.T) {
-	options, replacement, runtimeContent, _ := inboundApplyFixture(t, "ebpf", false)
+	options, replacement, runtimeContent, _ := inboundApplyFixture(t, false)
 	broken := []byte(`{"backend":`)
 	if err := os.WriteFile(options.InboundConfig, broken, 0o600); err != nil {
 		t.Fatal(err)
@@ -137,67 +137,57 @@ func confirmRepairInstance(t *testing.T, options Options, backend string) {
 }
 
 func TestApplyConfigContentRepairUsesConfirmedRunningBackend(t *testing.T) {
-	for _, actual := range []string{"ebpf", "tun"} {
-		for _, next := range []string{"ebpf", "tun"} {
-			t.Run(actual+"-to-"+next, func(t *testing.T) {
-				options, replacement, _, alive := inboundApplyFixture(t, next, true)
-				confirmRepairInstance(t, options, actual)
-				broken := []byte(`{"backend":"` + next + `",`)
-				if err := os.WriteFile(options.InboundConfig, broken, 0o600); err != nil {
-					t.Fatal(err)
-				}
-				var events []string
-				configStop = func(context.Context, Options) error {
-					events = append(events, "stop")
-					if !bytes.Equal(inboundDisk(t, options), broken) {
-						t.Fatal("停止旧核心前已经覆盖坏配置")
-					}
-					*alive = false
-					return nil
-				}
-				apply := func(context.Context, Options) error {
-					journal := inboundJournal(t, options)
-					if journal.Backend != actual || journal.Phase != "reload_started" {
-						t.Fatal("回滚没有记录真实旧实例", journal)
-					}
-					if err := validateConfigJournal(options, journal); err != nil {
-						t.Fatal(err)
-					}
-					if !bytes.Equal(inboundDisk(t, options), replacement) {
-						t.Fatal("应用未使用原始完整候选")
-					}
-					*alive = true
-					return nil
-				}
-				configStart = func(ctx context.Context, locked Options) error {
-					events = append(events, "start")
-					return apply(ctx, locked)
-				}
-				configReload = func(ctx context.Context, locked Options) error {
-					events = append(events, "reload")
-					return apply(ctx, locked)
-				}
-				if _, err := ApplyConfigContent(t.Context(), options, "inbound", replacement, false, configRevision(broken)); err != nil {
-					t.Fatal(err)
-				}
-				want := []string{"reload"}
-				if actual != next {
-					want = []string{"stop", "start"}
-				}
-				if !reflect.DeepEqual(events, want) || !*alive {
-					t.Fatal("从损坏模板猜测了运行后端", events, want)
-				}
-				assertInboundJournalAbsent(t, options)
-			})
-		}
+	options, replacement, _, alive := inboundApplyFixture(t, true)
+	confirmRepairInstance(t, options, "ebpf")
+	broken := []byte(`{"backend":"ebpf",`)
+	if err := os.WriteFile(options.InboundConfig, broken, 0o600); err != nil {
+		t.Fatal(err)
 	}
+	var events []string
+	configStop = func(context.Context, Options) error {
+		events = append(events, "stop")
+		if !bytes.Equal(inboundDisk(t, options), broken) {
+			t.Fatal("停止旧核心前已经覆盖坏配置")
+		}
+		*alive = false
+		return nil
+	}
+	apply := func(context.Context, Options) error {
+		journal := inboundJournal(t, options)
+		if journal.Backend != "ebpf" || journal.Phase != "reload_started" {
+			t.Fatal("回滚没有记录真实旧实例", journal)
+		}
+		if err := validateConfigJournal(options, journal); err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(inboundDisk(t, options), replacement) {
+			t.Fatal("应用未使用原始完整候选")
+		}
+		*alive = true
+		return nil
+	}
+	configStart = func(ctx context.Context, locked Options) error {
+		events = append(events, "start")
+		return apply(ctx, locked)
+	}
+	configReload = func(ctx context.Context, locked Options) error {
+		events = append(events, "reload")
+		return apply(ctx, locked)
+	}
+	if _, err := ApplyConfigContent(t.Context(), options, "inbound", replacement, false, configRevision(broken)); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(events, []string{"reload"}) || !*alive {
+		t.Fatal("同后端修复走了切换路径", events)
+	}
+	assertInboundJournalAbsent(t, options)
 }
 
 func TestApplyConfigContentRepairRejectsUnconfirmedInstance(t *testing.T) {
 	for _, scenario := range []string{"no-record", "pid-mismatch", "startup-mismatch", "api-failure", "not-ready"} {
 		t.Run(scenario, func(t *testing.T) {
-			options, replacement, runtimeContent, _ := inboundApplyFixture(t, "ebpf", true)
-			confirmRepairInstance(t, options, "tun")
+			options, replacement, runtimeContent, _ := inboundApplyFixture(t, true)
+			confirmRepairInstance(t, options, "ebpf")
 			switch scenario {
 			case "no-record":
 				if err := os.Remove(options.StateFile); err != nil {
@@ -214,7 +204,7 @@ func TestApplyConfigContentRepairRejectsUnconfirmedInstance(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			broken := []byte(`{"backend":"tun",`)
+			broken := []byte(`{"backend":"ebpf",`)
 			if err := os.WriteFile(options.InboundConfig, broken, 0o600); err != nil {
 				t.Fatal(err)
 			}
@@ -232,35 +222,4 @@ func TestApplyConfigContentRepairRejectsUnconfirmedInstance(t *testing.T) {
 			assertInboundJournalAbsent(t, options)
 		})
 	}
-}
-
-func TestApplyConfigContentRepairSwitchFailureRestoresActualInstance(t *testing.T) {
-	options, replacement, runtimeContent, alive := inboundApplyFixture(t, "tun", true)
-	confirmRepairInstance(t, options, "ebpf")
-	broken := []byte(`{"backend":"tun",`)
-	if err := os.WriteFile(options.InboundConfig, broken, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	configStop = func(context.Context, Options) error { *alive = false; return nil }
-	failure := errors.New("模拟候选核心启动失败")
-	configStart = func(context.Context, Options) error { return failure }
-	restored := false
-	configRestoreReload = func(ctx context.Context, locked Options, journal configApplyJournal) error {
-		if ctx.Err() != nil || journal.Backend != "ebpf" || journal.Action != "switch" {
-			t.Fatal("未使用已确认旧实例恢复", journal, ctx.Err())
-		}
-		if !bytes.Equal(inboundDisk(t, locked), broken) {
-			t.Fatal("回滚改写了原损坏配置")
-		}
-		assertRuntimeContent(t, locked, runtimeContent)
-		restored, *alive = true, true
-		return nil
-	}
-	if _, err := ApplyConfigContent(t.Context(), options, "inbound", replacement, false, configRevision(broken)); !errors.Is(err, failure) {
-		t.Fatal("候选启动错误丢失", err)
-	}
-	if !restored || !*alive {
-		t.Fatal("候选启动失败未恢复旧实例")
-	}
-	assertInboundJournalAbsent(t, options)
 }

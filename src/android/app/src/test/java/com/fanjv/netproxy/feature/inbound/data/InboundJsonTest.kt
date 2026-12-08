@@ -58,18 +58,6 @@ class InboundJsonTest {
         assertEquals(original, changed.withFields("default_interface" to null))
     }
 
-    @Test fun tunMissingAndEmptyDnsUseNativeDefaultWithoutWritingIt() {
-        for (content in listOf("{}", """{"dns_mode":""}""")) {
-            val original = inboundJson.parseToJsonElement(content).jsonObject
-            assertEquals("hijack", original.tunDnsMode())
-            assertEquals(content, original.toString())
-        }
-        for (mode in listOf("disabled", "native", "hijack")) {
-            val original = inboundJson.parseToJsonElement("""{"dns_mode":"$mode"}""").jsonObject
-            assertEquals(mode, original.tunDnsMode())
-        }
-    }
-
     @Test fun ebpfOmittedDnsUsesNativeDefaultWithoutWritingIt() {
         val original = inboundJson.parseToJsonElement("""{"enabled":true}""").jsonObject
         assertEquals("respect_policy", original.ebpfDnsMode())
@@ -98,18 +86,6 @@ class InboundJsonTest {
         val changed = objectValue.withFields("bypass_port" to kotlinx.serialization.json.JsonArray(listOf(JsonPrimitive(53), JsonPrimitive(853))))
         assertEquals("""[53,853]""", changed["bypass_port"].toString())
         assertEquals(objectValue["include_uid"], changed["include_uid"])
-    }
-
-    @Test fun ipv6UsesOnlyAddressAndHasNoPersistentCache() {
-        val original = inboundJson.parseToJsonElement("""{"address":["172.19.0.1/30","fd00:1234::1/126"],"mtu":9000,"dns_address":"172.19.0.2"}""").jsonObject
-        val disabled = original.withTunIpv6(false)
-        assertEquals(listOf("172.19.0.1/30"), disabled.listAt("address"))
-        assertEquals(original.keys, disabled.keys)
-        assertEquals(original["dns_address"], disabled["dns_address"])
-        val enabled = disabled.withTunIpv6(true)
-        assertEquals(listOf("172.19.0.1/30", DEFAULT_TUN_IPV6), enabled.listAt("address"))
-        assertEquals(original, original.withTunIpv6(true))
-        assertEquals(enabled, enabled.withTunIpv6(true))
     }
 
     @Test fun interfaceAndMacFiltersAreMutuallyExclusive() {

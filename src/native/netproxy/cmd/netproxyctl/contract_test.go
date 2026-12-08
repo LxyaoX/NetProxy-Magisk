@@ -168,7 +168,7 @@ func TestPublicCommandsKeepSingleJSONContract(t *testing.T) {
 	options.WiFiStateFile = filepath.Join(root, "state", "wifi_state")
 	for path, content := range map[string]string{
 		options.ModuleConfig:                             "{}",
-		options.InboundConfig:                            `{"backend":"ebpf","root_policy":"default","app":{"enabled":false,"mode":"blacklist","proxy_apps":[],"bypass_apps":[]},"ebpf":{"type":"ebpf","tag":"netproxy-in","local":{"enabled":true},"shared":{"enabled":false}},"tun":{"type":"tun","tag":"netproxy-in","interface_name":"netproxy","address":["172.19.0.1/30"],"auto_route":true,"auto_redirect":true}}`,
+		options.InboundConfig:                            `{"backend":"ebpf","root_policy":"default","app":{"enabled":false,"mode":"blacklist","proxy_apps":[],"bypass_apps":[]},"ebpf":{"type":"ebpf","tag":"netproxy-in","local":{"enabled":true},"shared":{"enabled":false}}}`,
 		filepath.Join(options.SingBoxDir, "config.json"): `{"outbounds":[{"type":"direct","tag":"direct"},{"type":"selector","tag":"Work","outbounds":["direct"],"default":"direct"}],"experimental":{"clash_api":{"default_mode":"Rule"}},"route":{"rules":[{"clash_mode":["Rule","Proxy","Direct","RuleAllowAds"]}]}}`,
 	} {
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
@@ -310,17 +310,17 @@ func TestEBPFDiagnosticJSONContract(t *testing.T) {
 		want    string
 	}{
 		{"ebpf", "ebpf", "preflight_passed", false, false, "ebpf.status", "eBPF 能力预检通过"},
-		{"tun", "tun", "preflight_passed", false, false, "ebpf.status", "eBPF 能力预检通过"},
-		{"raw", "tun", "preflight_passed", true, false, "ebpf.status", ""},
-		{"inconclusive", "tun", "inconclusive", false, true, "ebpf.unsupported", "部分必要检查无法确认"},
+		{"cache-only", "ebpf", "preflight_passed", false, false, "ebpf.status", "eBPF 能力预检通过"},
+		{"raw", "ebpf", "preflight_passed", true, false, "ebpf.status", ""},
+		{"inconclusive", "ebpf", "inconclusive", false, true, "ebpf.unsupported", "部分必要检查无法确认"},
 		{"unsupported", "ebpf", "unsupported", false, true, "ebpf.unsupported", "缺少必要的 eBPF 能力"},
-		{"nonzero", "tun", "preflight_passed", false, true, "ebpf.unsupported", "诊断命令未正常完成"},
-		{"required-result-without-exit", "tun", "inconclusive", false, false, "ebpf.unsupported", "部分必要检查无法确认"},
+		{"nonzero", "ebpf", "preflight_passed", false, true, "ebpf.unsupported", "诊断命令未正常完成"},
+		{"required-result-without-exit", "ebpf", "inconclusive", false, false, "ebpf.unsupported", "部分必要检查无法确认"},
 		{"old-result", "ebpf", "supported", false, false, "ebpf.status_invalid", "无法读取 eBPF 诊断报告"},
-		{"invalid-raw", "tun", "supported", true, false, "ebpf.status_invalid", ""},
+		{"invalid-raw", "ebpf", "supported", true, false, "ebpf.status_invalid", ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			config := `{"backend":"` + test.backend + `","root_policy":"default","app":{"enabled":false,"mode":"blacklist","proxy_apps":[],"bypass_apps":[]},"ebpf":{"type":"ebpf","tag":"netproxy-in","local":{"enabled":true},"shared":{"enabled":false}},"tun":{"type":"tun","tag":"netproxy-in","interface_name":"netproxy","address":["172.19.0.1/30"],"auto_route":true,"auto_redirect":true}}`
+			config := `{"backend":"ebpf","root_policy":"default","app":{"enabled":false,"mode":"blacklist","proxy_apps":[],"bypass_apps":[]},"ebpf":{"type":"ebpf","tag":"netproxy-in","local":{"enabled":true},"shared":{"enabled":false}}}`
 			if err := os.WriteFile(options.InboundConfig, []byte(config), 0o600); err != nil {
 				t.Fatal(err)
 			}

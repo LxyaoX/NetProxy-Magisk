@@ -22,7 +22,7 @@ describe('页面元数据', () => {
     ['index.md', `${siteUrl}/`],
     ['statistics.md', `${siteUrl}/statistics`],
     ['config/module.md', `${siteUrl}/config/module`],
-    ['config/tun.md', `${siteUrl}/config/tun`],
+    ['config/ebpf.md', `${siteUrl}/config/ebpf`],
     ['mascot/index.md', `${siteUrl}/mascot/`]
   ])('%s 使用独立规范地址', (path, url) => {
     const head = pageHead(path, '页面标题')
