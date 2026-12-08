@@ -18,11 +18,11 @@ description: 奶屁娘的长发形象、五视图、服装与创作参考。
 <details>
 <summary>展开分视图，查看头饰、服装与尾巴</summary>
 <div class="mascot-pair">
-<figure><a href="/mascots/niang/front.png"><img src="/mascots/niang/front.png" alt="奶屁娘正面" width="402" height="724" loading="lazy" /></a><figcaption>正面</figcaption></figure>
-<figure><a href="/mascots/niang/side-a.png"><img src="/mascots/niang/side-a.png" alt="奶屁娘侧面 A" width="402" height="724" loading="lazy" /></a><figcaption>侧面 A</figcaption></figure>
-<figure><a href="/mascots/niang/back.png"><img src="/mascots/niang/back.png" alt="奶屁娘背面" width="402" height="724" loading="lazy" /></a><figcaption>背面</figcaption></figure>
-<figure><a href="/mascots/niang/side-b.png"><img src="/mascots/niang/side-b.png" alt="奶屁娘侧面 B" width="402" height="724" loading="lazy" /></a><figcaption>侧面 B</figcaption></figure>
-<figure><a href="/mascots/niang/three-quarter.png"><img src="/mascots/niang/three-quarter.png" alt="奶屁娘四分之三视角" width="388" height="724" loading="lazy" /></a><figcaption>四分之三视角</figcaption></figure>
+<figure><a :href="$withBase('/mascots/niang/front.png')"><img :src="$withBase('/mascots/niang/front.png')" alt="奶屁娘正面" width="402" height="724" loading="lazy" /></a><figcaption>正面</figcaption></figure>
+<figure><a :href="$withBase('/mascots/niang/side-a.png')"><img :src="$withBase('/mascots/niang/side-a.png')" alt="奶屁娘侧面 A" width="402" height="724" loading="lazy" /></a><figcaption>侧面 A</figcaption></figure>
+<figure><a :href="$withBase('/mascots/niang/back.png')"><img :src="$withBase('/mascots/niang/back.png')" alt="奶屁娘背面" width="402" height="724" loading="lazy" /></a><figcaption>背面</figcaption></figure>
+<figure><a :href="$withBase('/mascots/niang/side-b.png')"><img :src="$withBase('/mascots/niang/side-b.png')" alt="奶屁娘侧面 B" width="402" height="724" loading="lazy" /></a><figcaption>侧面 B</figcaption></figure>
+<figure><a :href="$withBase('/mascots/niang/three-quarter.png')"><img :src="$withBase('/mascots/niang/three-quarter.png')" alt="奶屁娘四分之三视角" width="388" height="724" loading="lazy" /></a><figcaption>四分之三视角</figcaption></figure>
 </div>
 </details>
 

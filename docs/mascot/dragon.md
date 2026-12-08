@@ -10,8 +10,8 @@ description: 奶屁龙的像素形象、矢量母版、配色与动作参考。
 ## 形象参考
 
 <div class="mascot-pair">
-  <figure><img src="/mascots/dragon/reference.png" alt="已选定的奶屁龙像素参考原图" width="1312" height="1199" /><figcaption>原始参考 · 轮廓与比例依据</figcaption></figure>
-  <figure><img src="/mascots/dragon/base.svg" alt="按参考图描出的奶屁龙纯路径 SVG" width="966" height="848" /><figcaption>纯路径 SVG · 可分层编辑</figcaption></figure>
+  <figure><img :src="$withBase('/mascots/dragon/reference.png')" alt="已选定的奶屁龙像素参考原图" width="1312" height="1199" /><figcaption>原始参考 · 轮廓与比例依据</figcaption></figure>
+  <figure><img :src="$withBase('/mascots/dragon/base.svg')" alt="按参考图描出的奶屁龙纯路径 SVG" width="966" height="848" /><figcaption>纯路径 SVG · 可分层编辑</figcaption></figure>
 </div>
 
 - 头和身体连成圆滚轮廓，短腿贴近身体。
@@ -56,7 +56,7 @@ SVG 将参考图归并为平涂与少量阴影，保留主体轮廓、比例和�
 
 ## 多视图
 
-<img src="/mascots/dragon/turnaround.svg" alt="奶屁龙正面、侧面、背面补全" width="648" height="176" />
+<img :src="$withBase('/mascots/dragon/turnaround.svg')" alt="奶屁龙正面、侧面、背面补全" width="648" height="176" />
 
 [正面](/mascots/dragon/front.svg) · [侧面](/mascots/dragon/side.svg) · [背面](/mascots/dragon/back.svg)
 

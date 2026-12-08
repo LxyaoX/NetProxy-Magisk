@@ -21,7 +21,7 @@
 
 <p align="center">
   <a href="https://github.com/Fanju6/NetProxy-Magisk/releases">下载模块与管理器</a> ·
-  <a href="https://www.netproxy.store/">使用文档</a> ·
+  <a href="https://lxyaox.github.io/NetProxy-Magisk/">使用文档</a> ·
   <a href="src/android/">管理器源码</a> ·
   <a href="https://t.me/NetProxy_Magisk">Telegram</a>
 </p>
@@ -57,41 +57,41 @@ NetProxy 是面向已 Root Android 设备的系统级透明代理模块，支持
 
 运行环境为 `arm64-v8a` Android 设备与 Magisk、KernelSU 或 APatch，使用 Root 权限接管流量。
 
-全新安装默认使用 TUN 接管本机流量，可在“设置 → 入站设置”中切换至 eBPF。保留数据升级沿用所选后端。设备能力要求与安装选项见[安装与升级](https://www.netproxy.store/guide/installation)。
+全新安装默认使用 TUN 接管本机流量，可在“设置 → 入站设置”中切换至 eBPF。保留数据升级沿用所选后端。设备能力要求与安装选项见[安装与升级](https://lxyaox.github.io/NetProxy-Magisk/guide/installation)。
 
 1. 从 [Releases](https://github.com/Fanju6/NetProxy-Magisk/releases) 下载 `NetProxy_<版本>_<构建号>.zip`，内含模块和 Android 管理器。
 2. 在 Root 管理器中刷入，按提示选择数据保留方式及是否安装管理器；等待安装完成。
 3. 打开 Android 管理器，自动连接模块，在“节点”页导入节点，或在“订阅”页添加订阅。
 4. 在“节点”页选择分组与自动 / 手动节点，返回“仪表盘”开启服务。
 
-服务默认手动启动，开机自启可在“设置”中开启。首次配置参阅[快速开始](https://www.netproxy.store/guide/quick-start)。
+服务默认手动启动，开机自启可在“设置”中开启。首次配置参阅[快速开始](https://lxyaox.github.io/NetProxy-Magisk/guide/quick-start)。
 
 ## 使用文档
 
 | 内容 | 文档 |
 |---|---|
-| 安装与首次配置 | [安装与升级](https://www.netproxy.store/guide/installation) · [快速开始](https://www.netproxy.store/guide/quick-start) |
-| 节点、订阅与测速 | [节点与订阅](https://www.netproxy.store/guide/nodes-subscriptions) |
-| 入站、分应用与共享网络 | [入站配置](https://www.netproxy.store/config/inbound) · [eBPF](https://www.netproxy.store/config/ebpf) · [TUN](https://www.netproxy.store/config/tun) |
-| 网络自动切换 | [Wi-Fi 自动策略](https://www.netproxy.store/guide/wifi-policy) |
-| 路由、DNS 与策略组 | [配置参考](https://www.netproxy.store/config/singbox) · [策略分组](https://www.netproxy.store/config/policy-groups) |
-| 终端、面板与第三方客户端 | [CLI](https://www.netproxy.store/guide/cli) · [控制面板与 API](https://www.netproxy.store/guide/control-panel) |
-| 故障排查与问题反馈 | [常见问题与诊断](https://www.netproxy.store/guide/faq) |
+| 安装与首次配置 | [安装与升级](https://lxyaox.github.io/NetProxy-Magisk/guide/installation) · [快速开始](https://lxyaox.github.io/NetProxy-Magisk/guide/quick-start) |
+| 节点、订阅与测速 | [节点与订阅](https://lxyaox.github.io/NetProxy-Magisk/guide/nodes-subscriptions) |
+| 入站、分应用与共享网络 | [入站配置](https://lxyaox.github.io/NetProxy-Magisk/config/inbound) · [eBPF](https://lxyaox.github.io/NetProxy-Magisk/config/ebpf) · [TUN](https://lxyaox.github.io/NetProxy-Magisk/config/tun) |
+| 网络自动切换 | [Wi-Fi 自动策略](https://lxyaox.github.io/NetProxy-Magisk/guide/wifi-policy) |
+| 路由、DNS 与策略组 | [配置参考](https://lxyaox.github.io/NetProxy-Magisk/config/singbox) · [策略分组](https://lxyaox.github.io/NetProxy-Magisk/config/policy-groups) |
+| 终端、面板与第三方客户端 | [CLI](https://lxyaox.github.io/NetProxy-Magisk/guide/cli) · [控制面板与 API](https://lxyaox.github.io/NetProxy-Magisk/guide/control-panel) |
+| 故障排查与问题反馈 | [常见问题与诊断](https://lxyaox.github.io/NetProxy-Magisk/guide/faq) |
 
-[更新日志](https://www.netproxy.store/changelog) · [隐私政策](https://www.netproxy.store/privacy)
+[更新日志](https://lxyaox.github.io/NetProxy-Magisk/changelog) · [隐私政策](https://lxyaox.github.io/NetProxy-Magisk/privacy)
 
 ## 奶屁伙伴
 
 <p align="center">
-  <a href="https://www.netproxy.store/mascot/dragon"><img src="docs/public/mascots/dragon/base.svg" width="144" alt="薄荷色像素奶屁龙" /></a>
-  <a href="https://www.netproxy.store/mascot/niang"><img src="docs/public/mascots/niang/stickers/16-leave-it.png" width="144" alt="长发蓝蝴蝶结的奶屁娘：交给我" /></a>
+  <a href="https://lxyaox.github.io/NetProxy-Magisk/mascot/dragon"><img src="docs/public/mascots/dragon/base.svg" width="144" alt="薄荷色像素奶屁龙" /></a>
+  <a href="https://lxyaox.github.io/NetProxy-Magisk/mascot/niang"><img src="docs/public/mascots/niang/stickers/16-leave-it.png" width="144" alt="长发蓝蝴蝶结的奶屁娘：交给我" /></a>
 </p>
 
 **奶屁龙**，通路工坊的开路员。爱挖洞，也爱打盹，偶尔会把出口挖到饼干柜里。
 
 **奶屁娘**，通路工坊的主人。讲究、有点傲娇，嘴上问着“日志呢？”，手里已经递来一杯热饮。
 
-[工坊故事](https://www.netproxy.store/mascot/) · [表情包](https://www.netproxy.store/mascot/stickers) · [股东名册](https://www.netproxy.store/mascot/supporters)
+[工坊故事](https://lxyaox.github.io/NetProxy-Magisk/mascot/) · [表情包](https://lxyaox.github.io/NetProxy-Magisk/mascot/stickers) · [股东名册](https://lxyaox.github.io/NetProxy-Magisk/mascot/supporters)
 
 ## 源码结构
 

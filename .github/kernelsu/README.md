@@ -10,8 +10,8 @@ Android sing-box 透明代理模块，支持 eBPF 与 TUN 接管、节点与订�
 - 安装模块后，在管理器中添加节点或订阅，再启动服务。
 - eBPF 与 TUN 的可用能力取决于设备内核及系统配置。
 
-[安装与升级](https://netproxy.store/guide/installation) · [快速开始](https://netproxy.store/guide/quick-start) · [常见问题](https://netproxy.store/guide/faq)
+[安装与升级](https://lxyaox.github.io/NetProxy-Magisk/guide/installation) · [快速开始](https://lxyaox.github.io/NetProxy-Magisk/guide/quick-start) · [常见问题](https://lxyaox.github.io/NetProxy-Magisk/guide/faq)
 
 ## 项目入口
 
-[源码与开发版](https://github.com/Fanju6/NetProxy-Magisk) · [用户文档](https://netproxy.store) · [问题反馈](https://github.com/Fanju6/NetProxy-Magisk/issues) · [隐私政策](https://netproxy.store/privacy)
+[源码与开发版](https://github.com/Fanju6/NetProxy-Magisk) · [用户文档](https://lxyaox.github.io/NetProxy-Magisk) · [问题反馈](https://github.com/Fanju6/NetProxy-Magisk/issues) · [隐私政策](https://lxyaox.github.io/NetProxy-Magisk/privacy)

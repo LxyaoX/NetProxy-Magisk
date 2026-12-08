@@ -1,20 +1,26 @@
 import { defineConfig } from 'vitepress'
 
-const siteUrl = 'https://www.netproxy.store'
+// 默认部署到 GitHub Pages 项目页，仓库名即路径前缀。换自定义域名时用 DOCS_SITE_ORIGIN 与 DOCS_BASE 覆盖。
+const siteOrigin = process.env.DOCS_SITE_ORIGIN || 'https://lxyaox.github.io'
+const basePath = process.env.DOCS_BASE || '/NetProxy-Magisk/'
+const siteUrl = `${siteOrigin}${basePath.replace(/\/$/, '')}`
 
 export default defineConfig({
   title: 'NetProxy',
   description: 'Android sing-box 透明代理模块，支持 eBPF 与 TUN、节点与订阅、分应用代理和共享网络。',
   lang: 'zh-CN',
-  base: '/',
+  base: basePath,
   cleanUrls: true,
   lastUpdated: true,
   sitemap: {
-    hostname: siteUrl
+    hostname: siteOrigin,
+    // 页面路径不含 base，生成绝对地址时要自行补上
+    transformItems: items => items.map(item => ({ ...item, url: `${basePath}${item.url.replace(/^\//, '')}` }))
   },
 
   head: [
-    ['link', { rel: 'icon', href: '/N.svg' }],
+    // head 中的本地资源不会自动补 base，统一写成绝对地址
+    ['link', { rel: 'icon', href: `${siteUrl}/N.svg` }],
     ['meta', { name: 'theme-color', content: '#008a73' }],
     ['meta', { property: 'og:type', content: 'website' }],
     ['meta', { property: 'og:site_name', content: 'NetProxy' }],
@@ -161,7 +167,7 @@ export default defineConfig({
       text: '在 GitHub 上编辑此页'
     },
     footer: {
-      message: '基于 GPL-3.0 许可证发布 · <a href="/privacy">隐私政策</a>',
+      message: `基于 GPL-3.0 许可证发布 · <a href="${basePath}privacy">隐私政策</a>`,
       copyright: 'Copyright © 2024-present Fanju'
     },
     search: { provider: 'local' },

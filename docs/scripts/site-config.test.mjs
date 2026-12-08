@@ -3,19 +3,27 @@ import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import config from '../.vitepress/config.mts'
 
+const siteUrl = 'https://lxyaox.github.io/NetProxy-Magisk'
+
 function pageHead(relativePath, title, description = '') {
   const pageData = { relativePath, title, description, frontmatter: {} }
   config.transformPageData(pageData, { siteConfig: { site: config } })
   return pageData.frontmatter.head
 }
 
+describe('部署路径', () => {
+  it('站点部署在仓库名子路径下', () => {
+    expect(config.base).toBe('/NetProxy-Magisk/')
+  })
+})
+
 describe('页面元数据', () => {
   it.each([
-    ['index.md', 'https://www.netproxy.store/'],
-    ['statistics.md', 'https://www.netproxy.store/statistics'],
-    ['config/module.md', 'https://www.netproxy.store/config/module'],
-    ['config/tun.md', 'https://www.netproxy.store/config/tun'],
-    ['mascot/index.md', 'https://www.netproxy.store/mascot/']
+    ['index.md', `${siteUrl}/`],
+    ['statistics.md', `${siteUrl}/statistics`],
+    ['config/module.md', `${siteUrl}/config/module`],
+    ['config/tun.md', `${siteUrl}/config/tun`],
+    ['mascot/index.md', `${siteUrl}/mascot/`]
   ])('%s 使用独立规范地址', (path, url) => {
     const head = pageHead(path, '页面标题')
     expect(head).toContainEqual(['link', { rel: 'canonical', href: url }])

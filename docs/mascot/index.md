@@ -10,8 +10,8 @@ description: NetProxy 的原创角色、命名故事与创作入口。
 奶屁龙是工坊的开路员，一只喜欢挖洞、贪睡又很认真的像素小龙。奶屁娘是工坊主人，沿用长发、蓝色蝴蝶结与深色裙装的大小姐形象；她说话带一点“本小姐”的劲儿，做事却很可靠。
 
 <div class="mascot-pair">
-  <figure><img src="/mascots/dragon/base.svg" alt="薄荷色像素奶屁龙，双角、方眼和蓝色折线尾巴" width="966" height="848" /><figcaption>奶屁龙 · 开路员</figcaption></figure>
-  <figure><img src="/mascots/niang/reference.png" alt="长薄荷发、蓝蝴蝶结、深色裙装的奶屁娘" width="1254" height="1254" /><figcaption>奶屁娘 · 工坊主人</figcaption></figure>
+  <figure><img :src="$withBase('/mascots/dragon/base.svg')" alt="薄荷色像素奶屁龙，双角、方眼和蓝色折线尾巴" width="966" height="848" /><figcaption>奶屁龙 · 开路员</figcaption></figure>
+  <figure><img :src="$withBase('/mascots/niang/reference.png')" alt="长薄荷发、蓝蝴蝶结、深色裙装的奶屁娘" width="1254" height="1254" /><figcaption>奶屁娘 · 工坊主人</figcaption></figure>
 </div>
 
 ## 通路工坊

@@ -29,7 +29,7 @@ onUnmounted(() => clearTimeout(timer))
   <section class="supporter-wall" aria-label="奶屁股东名册">
     <div class="welcome">
       <div class="dragon" :class="{ cheering }" aria-hidden="true">
-        <img src="/mascots/dragon/base.svg" alt="" width="966" height="848" />
+        <img :src="$withBase('/mascots/dragon/base.svg')" alt="" width="966" height="848" />
         <span class="thanks-sign">谢谢投喂</span>
       </div>
       <div class="greeting">
@@ -66,7 +66,7 @@ onUnmounted(() => clearTimeout(timer))
     <p class="coverage">收录 {{ data.period.from }} 至 {{ data.period.to }} 的爱发电记录，按首次支持顺序排列。</p>
 
     <div class="closing">
-      <img src="/mascots/niang/stickers/14-thanks.png" alt="奶屁娘：谢谢投喂" width="512" height="512" loading="lazy" />
+      <img :src="$withBase('/mascots/niang/stickers/14-thanks.png')" alt="奶屁娘：谢谢投喂" width="512" height="512" loading="lazy" />
       <div>
         <span class="speaker">奶屁娘 · 工坊主人</span>
         <p>本小姐都记着呢。谢谢你们照顾这间工坊。</p>

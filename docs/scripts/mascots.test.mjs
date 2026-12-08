@@ -46,7 +46,7 @@ describe('奶屁角色素材契约', () => {
     }
     for (const page of ['index', 'dragon', 'niang', 'stickers', 'production']) {
       const markdown = readFileSync(resolve(import.meta.dirname, `../mascot/${page}.md`), 'utf8')
-      for (const match of markdown.matchAll(/(?:src|href|data)="\/mascots\/([^"#?]+)"/g)) {
+      for (const match of markdown.matchAll(/(?:src|href|data)="\$withBase\('\/mascots\/([^'#?]+)'\)"/g)) {
         expect(existsSync(`${root}/${match[1]}`), `${page}: ${match[1]}`).toBe(true)
       }
     }

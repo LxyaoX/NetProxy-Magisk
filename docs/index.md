@@ -35,6 +35,6 @@ features:
     details: 在管理器中调整常用选项，也可编辑完整的 sing-box 配置。
 ---
 
-<img class="home-screenshot" src="/Screenshot.jpg" alt="NetProxy Android 管理器界面" />
+<img class="home-screenshot" :src="$withBase('/Screenshot.jpg')" alt="NetProxy Android 管理器界面" />
 
 感谢每一位支持 NetProxy 的伙伴。[去通路工坊看看股东名册](/mascot/supporters)。
