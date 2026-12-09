@@ -3,6 +3,7 @@ package subscription
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -27,5 +28,17 @@ func TestLoadHistoryRejectsInvalidJSON(t *testing.T) {
 	}
 	if _, err := LoadHistory(path); err == nil {
 		t.Fatal("invalid history unexpectedly accepted")
+	}
+}
+
+func TestLoadHistorySupportsLargeLine(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "history.jsonl")
+	line := `{"code":"subscription.updated","message":"` + strings.Repeat("a", 80<<10) + `"}` + "\n"
+	if err := os.WriteFile(path, []byte(line), 0o600); err != nil {
+		t.Fatalf("write history: %v", err)
+	}
+	entries, err := LoadHistory(path)
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("load large history line: %d, %v", len(entries), err)
 	}
 }

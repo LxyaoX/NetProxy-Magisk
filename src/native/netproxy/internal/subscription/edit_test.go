@@ -3,6 +3,7 @@ package subscription
 import (
 	"context"
 	"errors"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -26,6 +27,7 @@ func TestSettingsValidationRejectsInvalidPolicies(t *testing.T) {
 		{900, "invalid", 60, "subscription.proxy_mode_invalid"},
 		{900, "auto", 0, "subscription.timeout_invalid"},
 		{900, "auto", -1, "subscription.timeout_invalid"},
+		{900, "auto", math.MaxInt64/int64(time.Second) + 1, "subscription.timeout_invalid"},
 	} {
 		err := ValidateSettings(test.interval, test.via, test.timeout)
 		structured, ok := errors.AsType[*Error](err)

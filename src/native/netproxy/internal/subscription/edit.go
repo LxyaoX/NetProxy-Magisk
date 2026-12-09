@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -66,8 +67,12 @@ func ValidateSettings(interval int64, viaProxy string, timeout int64) error {
 	default:
 		return &Error{Code: "subscription.proxy_mode_invalid", Message: "订阅更新代理模式无效"}
 	}
+	const maxTimeoutSeconds = math.MaxInt64 / int64(time.Second)
 	if timeout <= 0 {
 		return &Error{Code: "subscription.timeout_invalid", Message: "下载超时必须大于 0"}
+	}
+	if timeout > maxTimeoutSeconds {
+		return &Error{Code: "subscription.timeout_invalid", Message: "下载超时超出允许范围"}
 	}
 	return nil
 }

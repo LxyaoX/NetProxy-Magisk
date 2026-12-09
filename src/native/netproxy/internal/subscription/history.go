@@ -19,8 +19,10 @@ func LoadHistory(path string) ([]jsontext.Value, error) {
 	}
 	defer file.Close()
 
+	const maxHistoryLineBytes = 4 << 20
 	entries := make([]jsontext.Value, 0, 20)
 	scanner := bufio.NewScanner(file)
+	scanner.Buffer(make([]byte, 0, 64<<10), maxHistoryLineBytes)
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
 		if line == "" {
