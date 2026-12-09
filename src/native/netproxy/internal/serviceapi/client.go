@@ -149,10 +149,23 @@ func New(address string, secret string) (*Client, error) {
 	if serverURL.Path != "" && serverURL.Path != "/" {
 		return nil, errors.New("Service API address must not contain a path")
 	}
+	// 本地 Service API 独立维护连接池，禁用环境代理与 HTTP 重定向。
+	var transport *http.Transport
+	if base, ok := http.DefaultTransport.(*http.Transport); ok {
+		transport = base.Clone()
+	} else {
+		transport = &http.Transport{}
+	}
+	transport.Proxy = nil
 	return &Client{
-		baseURL:    strings.TrimRight(serverURL.String(), "/"),
-		secret:     secret,
-		httpClient: &http.Client{},
+		baseURL: strings.TrimRight(serverURL.String(), "/"),
+		secret:  secret,
+		httpClient: &http.Client{
+			Transport: transport,
+			CheckRedirect: func(*http.Request, []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
+		},
 	}, nil
 }
 
@@ -476,7 +489,12 @@ func parseTrailer(content []byte) error {
 				return fmt.Errorf("invalid Service API grpc-status: %q", value)
 			}
 		case "grpc-message":
-			statusMessage, _ = url.PathUnescape(strings.TrimSpace(value))
+			rawMessage := strings.TrimSpace(value)
+			if decoded, err := url.PathUnescape(rawMessage); err == nil {
+				statusMessage = decoded
+			} else {
+				statusMessage = rawMessage
+			}
 		}
 	}
 	if statusCode < 0 {

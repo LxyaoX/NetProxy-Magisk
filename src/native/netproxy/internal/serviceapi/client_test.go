@@ -425,3 +425,56 @@ func TestSubscribeClashModeCancellationAndConsumerError(t *testing.T) {
 		t.Fatal("未传播消费方退出", err)
 	}
 }
+
+func TestClientIgnoresEnvProxyAndRedirects(t *testing.T) {
+	t.Setenv("HTTP_PROXY", "http://127.0.0.1:1")
+	t.Setenv("NO_PROXY", "")
+
+	redirected := false
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		redirected = true
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer target.Close()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case methodGetStartedAt:
+			payload := protowire.AppendTag(nil, 1, protowire.VarintType)
+			payload = protowire.AppendVarint(payload, 123456)
+			writeTestFrame(t, w, 0, payload)
+		case methodCloseAllConnections:
+			http.Redirect(w, r, target.URL, http.StatusTemporaryRedirect)
+		default:
+			http.Error(w, "unexpected method", http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+
+	client, err := New(server.URL, "secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+
+	startedAt, err := client.StartedAt(t.Context())
+	if err != nil || startedAt.UnixMilli != 123456 {
+		t.Fatalf("应忽略环境代理直接访问本地 Service API: startedAt=%+v err=%v", startedAt, err)
+	}
+	err = client.CloseAllConnections(t.Context())
+	if err == nil || !strings.HasPrefix(err.Error(), "Service API HTTP 307:") {
+		t.Fatalf("应禁止跟随重定向并返回 307 错误: %v", err)
+	}
+	if redirected {
+		t.Fatal("客户端不应跟随 HTTP 重定向")
+	}
+}
+
+func TestParseTrailerPreservesInvalidPercentEncoding(t *testing.T) {
+	if err := parseTrailer([]byte("grpc-status: 13\r\ngrpc-message: 100% failed\r\n")); err == nil || err.Error() != "gRPC status 13: 100% failed" {
+		t.Fatalf("未保留非法百分号编码的错误文本: %v", err)
+	}
+	if err := parseTrailer([]byte("grpc-status: 13\r\ngrpc-message: hello%20world\r\n")); err == nil || err.Error() != "gRPC status 13: hello world" {
+		t.Fatalf("未正确解码合法百分号编码的错误文本: %v", err)
+	}
+}
