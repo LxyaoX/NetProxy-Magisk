@@ -1,6 +1,7 @@
 package logfile
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -9,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -344,18 +346,23 @@ func TailLines(path string, lines int) ([]byte, error) {
 		}
 		found = true
 		if truncated {
-			if offset := strings.IndexByte(string(content), '\n'); offset >= 0 {
+			if offset := bytes.IndexByte(content, '\n'); offset >= 0 {
 				content = content[offset+1:]
 			} else {
 				content = nil
 			}
 		}
 		remaining -= int64(len(content))
-		parts = append([][]byte{content}, parts...)
+		parts = append(parts, content)
+		if truncated {
+			// 当前文件已被窗口截断，继续拼接更旧的轮转备份会造成时间线断层。
+			break
+		}
 	}
 	if !found {
 		return nil, nil
 	}
+	slices.Reverse(parts)
 	content := strings.ReplaceAll(string(join(parts)), "\r\n", "\n")
 	items := strings.Split(content, "\n")
 	if len(items) > lines+1 {
@@ -385,11 +392,11 @@ func readSuffix(path string, limit int64) ([]byte, bool, error) {
 	}
 	size := min(info.Size(), limit)
 	content := make([]byte, size)
-	_, err = file.ReadAt(content, info.Size()-size)
+	n, err := file.ReadAt(content, info.Size()-size)
 	if err != nil && !errors.Is(err, io.EOF) {
 		return nil, false, err
 	}
-	return content, info.Size() > size, nil
+	return content[:n], info.Size() > size, nil
 }
 
 func join(parts [][]byte) []byte {
