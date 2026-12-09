@@ -389,7 +389,7 @@ with_user_data_locks() (
   exec 9>/dev/netproxy/service.lock.flock
   # mksh 默认关闭外部命令的额外描述符，必须显式重定向传给 flock。
   flock -n 9 9>&9 || exit 1
-  mkdir -p "$LIVE_DIR/config/inbound" || exit 1
+  mkdir -p "$LIVE_DIR/config/inbound" "$LIVE_DIR/config/singbox" "$LIVE_DIR/data" || exit 1
   exec 8>"$LIVE_DIR/config/inbound/inbound.json.lock"
   flock -n 8 8>&8 || exit 1
   exec 7>"$LIVE_DIR/config/module.json.lock"

@@ -55,8 +55,10 @@ func repairColorOSGoogleMap(kind string, uids map[uint32]bool) (int, error) {
 		MapIDs              unsafe.Pointer
 	}{MapCount: 1, MapIDs: unsafe.Pointer(&id)}
 	if err := colorOSBPFInfo(prog, unsafe.Pointer(&progInfo), unsafe.Sizeof(progInfo)); err != nil {
+		runtime.KeepAlive(&id)
 		return 0, err
 	}
+	runtime.KeepAlive(&id)
 	tag := [8]byte{0x71, 0x0a, 0xde, 0xf2, 0xa6, 0x3c, 0x67, 0xac}
 	if progInfo.Type != unix.BPF_PROG_TYPE_SOCKET_FILTER || progInfo.Tag != tag ||
 		progInfo.MapCount != 1 || id != mapInfo.ID || mapInfo.Type != unix.BPF_MAP_TYPE_HASH ||
@@ -82,6 +84,8 @@ func repairColorOSGoogleMap(kind string, uids map[uint32]bool) (int, error) {
 		}
 		attr.Value = nil
 		_, err = colorOSBPF(unix.BPF_MAP_DELETE_ELEM, unsafe.Pointer(&attr), unsafe.Sizeof(attr))
+		runtime.KeepAlive(&uid)
+		runtime.KeepAlive(&value)
 		if errors.Is(err, unix.ENOENT) {
 			continue
 		}
@@ -100,6 +104,7 @@ func openPinnedColorOSBPF(path string) (int, error) {
 	}
 	attr := struct{ Path *byte }{Path: name}
 	fd, err := colorOSBPF(unix.BPF_OBJ_GET, unsafe.Pointer(&attr), unsafe.Sizeof(attr))
+	runtime.KeepAlive(name)
 	return int(fd), err
 }
 
@@ -109,6 +114,7 @@ func colorOSBPFInfo(fd int, info unsafe.Pointer, size uintptr) error {
 		Info    unsafe.Pointer
 	}{uint32(fd), uint32(size), info}
 	_, err := colorOSBPF(unix.BPF_OBJ_GET_INFO_BY_FD, unsafe.Pointer(&attr), unsafe.Sizeof(attr))
+	runtime.KeepAlive(info)
 	return err
 }
 
