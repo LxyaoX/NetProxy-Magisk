@@ -1,6 +1,7 @@
 package module
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -116,5 +117,41 @@ func TestResetRuleSetCacheIgnoresDisabledCache(t *testing.T) {
 		if err := resetRuleSetCache(root, dir); err != nil {
 			t.Errorf("%s: 不应报错，实际 %v", name, err)
 		}
+	}
+}
+
+func TestResetRuleSetCacheFromConfigReadsFile(t *testing.T) {
+	dir := t.TempDir()
+	cachePath := filepath.Join(dir, "cache.db")
+	writeTestCache(t, cachePath)
+
+	configPath := filepath.Join(dir, "runtime.json")
+	if err := os.WriteFile(configPath, []byte(`{"experimental":{"cache_file":{"enabled":true,"path":"cache.db"}}}`), 0o600); err != nil {
+		t.Fatalf("写入测试配置失败: %v", err)
+	}
+	if err := resetRuleSetCacheFromConfig(configPath, dir); err != nil {
+		t.Fatalf("按配置文件清空规则集缓存失败: %v", err)
+	}
+
+	db, err := bbolt.Open(cachePath, 0o600, nil)
+	if err != nil {
+		t.Fatalf("重新打开测试缓存失败: %v", err)
+	}
+	defer db.Close()
+	err = db.View(func(tx *bbolt.Tx) error {
+		if tx.Bucket([]byte("rule_set")) != nil {
+			t.Error("旧版规则集桶未清理")
+		}
+		namespace := tx.Bucket([]byte("ref1nd"))
+		if namespace == nil || namespace.Bucket([]byte("rule_set")) != nil {
+			t.Error("规则集子桶未清理")
+		}
+		if tx.Bucket([]byte("selected")) == nil {
+			t.Error("策略选择被误删")
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("读取清理后的缓存失败: %v", err)
 	}
 }

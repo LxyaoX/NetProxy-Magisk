@@ -118,9 +118,13 @@ func resetRuleSetCache(root map[string]jsontext.Value, dir string) error {
 	})
 }
 
-// resetRuleSetCacheFromConfig 在启动前按运行时配置定位缓存并清空规则集记录。
-func resetRuleSetCacheFromConfig(content, dir string) error {
-	root, err := configObject([]byte(content))
+// resetRuleSetCacheFromConfig 在启动前按运行时配置文件定位缓存并清空规则集记录。
+func resetRuleSetCacheFromConfig(configPath, dir string) error {
+	content, err := os.ReadFile(configPath)
+	if err != nil {
+		return err
+	}
+	root, err := configObject(content)
 	if err != nil {
 		return err
 	}
