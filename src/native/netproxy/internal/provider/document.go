@@ -318,6 +318,7 @@ func Remove(target *Document, tag string) bool {
 		}
 		outbounds = append(outbounds, outbound)
 	}
+	clear(target.Outbounds[len(outbounds):])
 	target.Outbounds = outbounds
 	endpoints := target.Endpoints[:0]
 	for _, endpoint := range target.Endpoints {
@@ -327,6 +328,7 @@ func Remove(target *Document, tag string) bool {
 		}
 		endpoints = append(endpoints, endpoint)
 	}
+	clear(target.Endpoints[len(endpoints):])
 	target.Endpoints = endpoints
 	return removed
 }
