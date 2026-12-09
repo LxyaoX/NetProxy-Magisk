@@ -84,3 +84,22 @@ func TestAllowInsecureIsExplicit(t *testing.T) {
 		t.Fatal("allow-insecure did not update TLS options")
 	}
 }
+
+func TestSOCKSLinkFragmentDecoding(t *testing.T) {
+	cases := []struct {
+		link string
+		want string
+	}{
+		{"socks5://example.com:1080#US+Fast%20Node", "US+Fast Node"},
+		{"socks5://example.com:1080#Node%20100%", "Node%20100%"},
+	}
+	for _, tc := range cases {
+		result, err := convert.Link(context.Background(), tc.link, false)
+		if err != nil {
+			t.Fatalf("parse %q failed: %v", tc.link, err)
+		}
+		if got := result.Document.Outbounds[0].Tag; got != tc.want {
+			t.Fatalf("link %q tag=%q, want %q", tc.link, got, tc.want)
+		}
+	}
+}

@@ -251,7 +251,11 @@ func withEarlyData(path string, maxEarlyData uint32) string {
 	if path == "" {
 		path = "/"
 	}
-	return path + "?ed=" + strconv.FormatUint(uint64(maxEarlyData), 10)
+	separator := "?"
+	if strings.Contains(path, "?") {
+		separator = "&"
+	}
+	return path + separator + "ed=" + strconv.FormatUint(uint64(maxEarlyData), 10)
 }
 
 func setIfNotEmpty(query url.Values, key, value string) {

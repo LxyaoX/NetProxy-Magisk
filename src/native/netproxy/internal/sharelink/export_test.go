@@ -2,6 +2,7 @@ package sharelink_test
 
 import (
 	"context"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -100,5 +101,35 @@ func TestExportRejectsUnknownTag(t *testing.T) {
 	_, err := sharelink.Export(provider.Document{}, "missing")
 	if err == nil {
 		t.Fatal("expected missing tag error")
+	}
+}
+
+func TestExportVLESSWebsocketEarlyDataQuerySeparator(t *testing.T) {
+	document := provider.Document{Outbounds: []option.Outbound{{
+		Type: C.TypeVLESS,
+		Tag:  "ws-ed",
+		Options: &option.VLESSOutboundOptions{
+			ServerOptions: option.ServerOptions{Server: "example.com", ServerPort: 443},
+			UUID:          "11111111-2222-3333-4444-555555555555",
+			Transport: &option.V2RayTransportOptions{
+				Type: C.V2RayTransportTypeWebsocket,
+				WebsocketOptions: option.V2RayWebsocketOptions{
+					Path:         "/ws?foo=bar",
+					MaxEarlyData: 2048,
+				},
+			},
+		},
+	}}}
+
+	result, err := sharelink.Export(document, "ws-ed")
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsedURL, err := url.Parse(result.Link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := parsedURL.Query().Get("path"); got != "/ws?foo=bar&ed=2048" {
+		t.Fatalf("unexpected ws path: %q", got)
 	}
 }

@@ -218,9 +218,10 @@ func parseSOCKS(link string) (option.Outbound, error) {
 	fragment := ""
 	if before, after, found := strings.Cut(body, "#"); found {
 		body = before
-		decoded, err := url.QueryUnescape(after)
-		if err == nil {
+		if decoded, err := url.PathUnescape(after); err == nil {
 			fragment = decoded
+		} else {
+			fragment = after
 		}
 	}
 	u, err := parseSOCKSURL(body, true)
