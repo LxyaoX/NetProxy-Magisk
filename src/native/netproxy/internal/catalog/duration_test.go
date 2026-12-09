@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"math"
 	"testing"
 	"time"
 )
@@ -27,5 +28,13 @@ func TestDurationAndSchedule(t *testing.T) {
 	ScheduleAt(&metadata, now)
 	if metadata.NextUpdateEpoch != now.Unix()+1800 || metadata.NextUpdateAt != FormatEpochUTC(now.Unix()+1800) {
 		t.Fatalf("调度结果错误: %#v", metadata)
+	}
+	if _, err := DurationToSeconds("200000000000000d"); err == nil {
+		t.Fatal("溢出 int64 的周期应被拒绝")
+	}
+	overflow := Metadata{UpdateInterval: math.MaxInt64}
+	ScheduleAt(&overflow, now)
+	if overflow.NextUpdateEpoch != math.MaxInt64 {
+		t.Fatalf("超大周期调度不应溢出回绕: %#v", overflow)
 	}
 }

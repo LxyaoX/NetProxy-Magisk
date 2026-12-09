@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -183,6 +184,9 @@ func DurationToSeconds(value string) (int64, error) {
 	if err != nil || parsed <= 0 {
 		return 0, errors.New("更新周期无效")
 	}
+	if parsed > math.MaxInt64/multiplier {
+		return 0, errors.New("更新周期超出范围")
+	}
 	seconds := parsed * multiplier
 	if seconds < int64(minimumInterval/time.Second) {
 		return 0, fmt.Errorf("更新周期不能小于 %s", minimumInterval)
@@ -203,7 +207,12 @@ func ScheduleAt(metadata *Metadata, now time.Time) {
 	if metadata.UpdateInterval < int64(minimumInterval/time.Second) {
 		metadata.UpdateInterval = int64(minimumInterval / time.Second)
 	}
-	metadata.NextUpdateEpoch = now.Unix() + metadata.UpdateInterval
+	nowUnix := now.Unix()
+	if nowUnix > 0 && metadata.UpdateInterval > math.MaxInt64-nowUnix {
+		metadata.NextUpdateEpoch = math.MaxInt64
+	} else {
+		metadata.NextUpdateEpoch = nowUnix + metadata.UpdateInterval
+	}
 	metadata.NextUpdateAt = FormatEpochUTC(metadata.NextUpdateEpoch)
 }
 
