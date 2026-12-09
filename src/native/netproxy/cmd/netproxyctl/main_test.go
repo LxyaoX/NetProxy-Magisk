@@ -79,8 +79,10 @@ func TestParseCommandTimeoutAcceptsSecondsAndDurations(t *testing.T) {
 			t.Fatalf("parse %q = %s, want %s", value, got, want)
 		}
 	}
-	if _, err := parseCommandTimeout("0"); err == nil {
-		t.Fatal("zero timeout should fail")
+	for _, invalid := range []string{"0", "-5", "9223372037"} {
+		if _, err := parseCommandTimeout(invalid); err == nil {
+			t.Fatalf("invalid timeout %q should fail", invalid)
+		}
 	}
 }
 

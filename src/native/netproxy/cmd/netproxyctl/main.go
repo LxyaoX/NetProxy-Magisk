@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"strconv"
 	"strings"
@@ -204,6 +205,9 @@ func parseCommandTimeout(value string) (time.Duration, error) {
 	if seconds, err := strconv.ParseInt(value, 10, 64); err == nil {
 		if seconds <= 0 {
 			return 0, errors.New("--timeout 必须大于 0")
+		}
+		if seconds > math.MaxInt64/int64(time.Second) {
+			return 0, errors.New("--timeout 超出有效范围")
 		}
 		return time.Duration(seconds) * time.Second, nil
 	}
