@@ -289,6 +289,30 @@ test_missing_current_data() (
 
 # 参数: 无。
 # 返回: 0=缺失入站时安装模式与包校验符合契约，非零=回归失败。
+test_repair_empty_config() (
+  reset_modules
+  INSTALL_TMP="$WORKDIR/install-tmp"
+  rm -rf "$INSTALL_TMP"
+  backup_package_configs
+  copy_user_data_locked
+  # 被清空的入站配置恢复成安装包模板；非空但损坏的模块配置保留原文交给 config check。
+  : > "$STAGE/config/inbound/inbound.json"
+  printf '{"auto_start":\n' > "$STAGE/config/module.json"
+  repair_empty_config
+  assert_inbound "$STAGE/config/inbound/inbound.json" package
+  assert_value "$STAGE/config/module.json" '{"auto_start":'
+  # 缺少模板时不静默留下空配置，调用方据此中止安装。
+  : > "$STAGE/config/singbox/config.json"
+  rm -rf "$INSTALL_TMP/template"
+  if repair_empty_config; then exit 1; fi
+  [ ! -s "$STAGE/config/singbox/config.json" ]
+  # 模板齐全后同样能恢复。
+  mkdir -p "$INSTALL_TMP/template/config/singbox"
+  printf '%s\n' 'package-config' > "$INSTALL_TMP/template/config/singbox/config.json"
+  repair_empty_config
+  assert_value "$STAGE/config/singbox/config.json" package-config
+)
+
 test_missing_inbound() (
   reset_modules
   rm -rf "$LIVE/config/inbound"
@@ -707,6 +731,7 @@ test_snapshot_modes
 test_snapshot_failure
 test_snapshot_rename_failure
 test_missing_current_data
+test_repair_empty_config
 test_missing_inbound
 test_missing_module
 test_permissions

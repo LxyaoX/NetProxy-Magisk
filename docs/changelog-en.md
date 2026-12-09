@@ -7,6 +7,9 @@ Earlier releases are documented in the [Chinese changelog](/changelog).
 
 ### Installer
 
+- The installer now keeps a copy of the bundled config templates before user data is copied over: a cleared `config/module.json`, `config/inbound/inbound.json` or main config (0 bytes or whitespace only) is restored from them, so the config check no longer aborts the install and forces a reboot. Invalid but non-empty content is still kept and reported.
+- Every hot-update failure point now writes a `module.update` entry to `logs/service.log`, so the reason is visible after the installer finishes instead of only "reboot to apply".
+
 - Flashing the module now always installs or updates the manager without asking, and no longer offers a skip option, so unattended flashes never wait for a key press.
 - Module authors are Fanju and Lxyao again.
 

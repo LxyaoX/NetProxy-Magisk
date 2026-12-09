@@ -10,6 +10,8 @@ SKIPUNZIP=1
 umask 077
 readonly MODULE_ID=netproxy
 readonly CONFIG_ENTRIES="config/module.json config/inbound/inbound.json config/singbox/config.json config/singbox/rules/local"
+# 覆盖用户数据前留一份安装包模板，空的配置分区用它恢复。
+readonly TEMPLATE_CONFIGS="config/module.json config/inbound/inbound.json config/singbox/config.json"
 readonly EXECUTABLE_FILES="bin/sing-box bin/netproxyctl action.sh netproxyctl service.sh uninstall.sh"
 
 INSTALL_MODE=fresh
@@ -417,9 +419,34 @@ synchronize_user_data() {
 }
 
 #######################################
+# 参数: 无。
+# 返回: 0=已保存安装包模板，1=复制失败。
+backup_package_configs() {
+  local entry
+  for entry in $TEMPLATE_CONFIGS; do
+    mkdir -p "$INSTALL_TMP/template/$(dirname "$entry")" || return 1
+    cp "$MODPATH/$entry" "$INSTALL_TMP/template/$entry" || return 1
+  done
+}
+
+# 参数: 无。
+# 返回: 0=空配置已恢复或本就完整，1=缺少模板或复制失败。
+repair_empty_config() {
+  local entry
+  for entry in $TEMPLATE_CONFIGS; do
+    [ -s "$MODPATH/$entry" ] && continue
+    # 只补被清空的文件；非空但损坏的配置保留原文，交给 config check 报错。
+    [ -s "$INSTALL_TMP/template/$entry" ] || return 1
+    mkdir -p "$MODPATH/$(dirname "$entry")" || return 1
+    cp "$INSTALL_TMP/template/$entry" "$MODPATH/$entry" || return 1
+    write_log WARN repaired config.restored "配置 $entry 为空，已用安装包模板恢复"
+  done
+  return 0
+}
+
+#######################################
 # 参数: 透传 su 参数。
 # 返回: exec 后由 root Shell 决定。
-#######################################
 launch_detached_root_shell() {
   if command -v setsid >/dev/null 2>&1; then exec setsid nohup su "$@"; fi
   exec nohup su "$@"
@@ -471,16 +498,17 @@ apply_hot_update() {
   local elapsed=0
   case "$INSTALL_MODE" in preserve|nodes|fresh) ;; *) return 1 ;; esac
   while [ -d "/proc/$INSTALLER_PID" ] || [ ! -f "$LIVE_DIR/update" ]; do
-    [ "$elapsed" -lt 60 ] || return 1
+    [ "$elapsed" -lt 60 ] || { write_log ERROR failed module.hot_update "安装器未在 60 秒内完成；重新安装或重启设备应用新版本"; return 1; }
     sleep 1
     elapsed=$((elapsed + 1))
   done
   # 管理器在 customize.sh 返回后仍会复制 module.prop 并写入 update。
   sleep 3
-  validate_stage && [ -f "$LIVE_DIR/update" ] || return 1
-  stop_proxy_if_running || return 1
-  [ "$INSTALL_MODE" = fresh ] || "$LIVE_DIR/netproxyctl" catalog list >/dev/null 2>&1 || return 1
-  with_user_data_locks commit_hot_update || return 1
+  validate_stage && [ -f "$LIVE_DIR/update" ] || { write_log ERROR failed module.hot_update "暂存模块不完整或缺少更新标记"; return 1; }
+  stop_proxy_if_running || { write_log ERROR failed service.stop_failed "停止旧服务失败，未切换模块"; return 1; }
+  [ "$INSTALL_MODE" = fresh ] || "$LIVE_DIR/netproxyctl" catalog list >/dev/null 2>&1 \
+    || { write_log ERROR failed catalog.read_failed "Catalog 读取失败，未切换模块"; return 1; }
+  with_user_data_locks commit_hot_update || { write_log ERROR failed module.hot_update "热切换未完成，保留原模块"; return 1; }
   write_log INFO success - "后台热更新已完成，无需重启设备"
   SERVICE_STOPPED=true
   restore_live_service || write_log WARN failed service.restore_failed "新版已应用，后台 Worker 或服务恢复失败，请在管理器中检查"
@@ -555,10 +583,12 @@ print_step "解压与校验安装包..."
 unzip -o "$ZIPFILE" -x 'META-INF/*' -d "$MODPATH" >/dev/null 2>&1 \
   && [ -s "$MODPATH/NetProxy.apk" ] && validate_stage && set_permissions \
   || { print_error "安装包或权限检查失败"; exit 1; }
+backup_package_configs || { print_error "安装包配置备份失败"; exit 1; }
 install_bundled_manager || { print_error "管理器安装步骤失败"; exit 1; }
 print_title "安装模块"
 ui_print "  安装完成前请勿修改模块配置、节点或订阅"
-synchronize_user_data && set_permissions || { print_error "保留用户数据或权限设置失败"; exit 1; }
+synchronize_user_data && repair_empty_config && set_permissions \
+  || { print_error "保留用户数据、恢复空配置或权限设置失败"; exit 1; }
 NETPROXY_MODULE_DIR="$MODPATH" "$MODPATH/bin/netproxyctl" api init > "$INSTALL_TMP/api.log" 2>&1 \
   || { print_error "管理接口凭据初始化失败，未替换当前模块"; exit 1; }
 if [ "${BOOTMODE:-false}" = true ]; then
@@ -567,13 +597,16 @@ if [ "${BOOTMODE:-false}" = true ]; then
   print_ok "模块配置检查通过"
 fi
 
-if [ "${BOOTMODE:-false}" = true ] && schedule_hot_update; then
-  print_title "安装完成"
-  ui_print "  正在后台应用新版本，无需重启设备"
-  ui_print "  接下来约 3 秒请不要重启；若立即重启，"
-  ui_print "  模块管理器将按标准流程应用暂存模块"
+print_title "安装完成"
+if [ "${BOOTMODE:-false}" = true ]; then
+  if schedule_hot_update; then
+    ui_print "  正在后台应用新版本，无需重启设备"
+    ui_print "  接下来约 3 秒请不要重启；若立即重启，"
+    ui_print "  模块管理器将按标准流程应用暂存模块"
+  else
+    ui_print "  无法在后台应用更新，请重启设备应用新版本"
+  fi
 else
-  print_title "安装完成"
   ui_print "  请重启设备应用新版本"
 fi
 finish_install
