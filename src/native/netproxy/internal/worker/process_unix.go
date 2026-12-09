@@ -4,6 +4,7 @@ package worker
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"os/exec"
 	"strconv"
@@ -78,11 +79,11 @@ func isProcessRunning(binary string) bool {
 }
 
 func terminateProcess(pid int) error {
-	process, err := os.FindProcess(pid)
-	if err != nil {
-		return err
+	err := syscall.Kill(pid, syscall.SIGTERM)
+	if errors.Is(err, syscall.ESRCH) {
+		return nil
 	}
-	return process.Signal(syscall.SIGTERM)
+	return err
 }
 
 func waitProcessStop(pid int, timeout time.Duration) bool {

@@ -2,6 +2,7 @@ package module
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -84,4 +85,49 @@ func TestCoreLogCommandCapturesOutputAfterParentHandleCloses(t *testing.T) {
 			t.Fatalf("核心输出丢失或重复 %q: %s", marker, content)
 		}
 	}
+}
+
+func TestTerminateServiceTreatsProcessDoneAsCleanExit(t *testing.T) {
+	originalTimeout := serviceStopTimeout
+	originalStop := terminateSignalStop
+	originalKill := terminateSignalKill
+	originalAlive := terminateProcessAlive
+	t.Cleanup(func() {
+		serviceStopTimeout = originalTimeout
+		terminateSignalStop = originalStop
+		terminateSignalKill = originalKill
+		terminateProcessAlive = originalAlive
+	})
+
+	serviceStopTimeout = 10 * time.Millisecond
+	options := NewOptions(t.TempDir())
+
+	t.Run("SIGTERM 竞态已退出视为正常停止", func(t *testing.T) {
+		terminateProcessAlive = func(int) bool { return true }
+		terminateSignalStop = func(int) error { return os.ErrProcessDone }
+		terminateSignalKill = func(int) error { t.Fatal("不应触发 SIGKILL"); return nil }
+		if err := terminateService(options, 12345); err != nil {
+			t.Fatalf("预期正常返回，实际: %v", err)
+		}
+	})
+
+	t.Run("SIGKILL 竞态已退出视为正常停止", func(t *testing.T) {
+		terminateProcessAlive = func(int) bool { return true }
+		terminateSignalStop = func(int) error { return nil }
+		terminateSignalKill = func(int) error { return os.ErrProcessDone }
+		if err := terminateService(options, 12345); err != nil {
+			t.Fatalf("预期正常返回，实际: %v", err)
+		}
+	})
+
+	t.Run("SIGKILL 生效返回强制终止错误", func(t *testing.T) {
+		alive := true
+		terminateProcessAlive = func(int) bool { return alive }
+		terminateSignalStop = func(int) error { return nil }
+		terminateSignalKill = func(int) error { alive = false; return nil }
+		err := terminateService(options, 12345)
+		if !errors.Is(err, ErrForcedTermination) {
+			t.Fatalf("预期 ErrForcedTermination，实际: %v", err)
+		}
+	})
 }

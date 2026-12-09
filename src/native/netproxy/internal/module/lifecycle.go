@@ -20,14 +20,15 @@ import (
 	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/worker"
 )
 
-const (
-	serviceReadyTimeout = 30 * time.Second
-	serviceStopTimeout  = 10 * time.Second
-)
+const serviceReadyTimeout = 30 * time.Second
 
 var (
+	serviceStopTimeout       = 10 * time.Second
 	writeServiceState        = WriteServiceState
 	terminateServiceForStart = terminateService
+	terminateSignalStop      = signalServiceStop
+	terminateSignalKill      = signalServiceKill
+	terminateProcessAlive    = serviceProcessAlive
 )
 
 // ServiceResult 描述一次服务操作结束后的统一状态快照。
@@ -611,21 +612,27 @@ func waitForServiceReady(ctx context.Context, options Options, pid int, timeout 
 var ErrForcedTermination = errors.New("sing-box 已强制终止，无法确认入站及路由清理，请重启设备后重试")
 
 func terminateService(options Options, pid int) error {
-	if pid <= 0 || !serviceProcessAlive(pid) {
+	if pid <= 0 || !terminateProcessAlive(pid) {
 		return nil
 	}
-	if err := signalServiceStop(pid); err != nil {
+	if err := terminateSignalStop(pid); err != nil {
+		if errors.Is(err, os.ErrProcessDone) {
+			return nil
+		}
 		return err
 	}
 	deadline := time.NewTimer(serviceStopTimeout)
 	defer deadline.Stop()
 	ticker := time.NewTicker(100 * time.Millisecond)
 	defer ticker.Stop()
-	for serviceProcessAlive(pid) {
+	for terminateProcessAlive(pid) {
 		select {
 		case <-deadline.C:
 			logService(options, "WARN", "service.stop", "forced", "sing-box 未在限定时间内退出，改用 SIGKILL")
-			if err := signalServiceKill(pid); err != nil {
+			if err := terminateSignalKill(pid); err != nil {
+				if errors.Is(err, os.ErrProcessDone) {
+					return nil
+				}
 				return err
 			}
 			return errors.Join(ErrForcedTermination, waitServiceExit(pid, time.Second))
@@ -640,7 +647,7 @@ func waitServiceExit(pid int, timeout time.Duration) error {
 	defer deadline.Stop()
 	ticker := time.NewTicker(100 * time.Millisecond)
 	defer ticker.Stop()
-	for serviceProcessAlive(pid) {
+	for terminateProcessAlive(pid) {
 		select {
 		case <-deadline.C:
 			return fmt.Errorf("sing-box 未在限定时间内退出: %d", pid)
