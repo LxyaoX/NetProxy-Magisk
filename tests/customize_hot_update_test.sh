@@ -306,11 +306,19 @@ test_repair_empty_config() (
   rm -rf "$INSTALL_TMP/template"
   if repair_empty_config; then exit 1; fi
   [ ! -s "$STAGE/config/singbox/config.json" ]
-  # 模板齐全后同样能恢复。
+  # 模板齐全后同样能恢复（含仅空白文件）。
   mkdir -p "$INSTALL_TMP/template/config/singbox"
   printf '%s\n' 'package-config' > "$INSTALL_TMP/template/config/singbox/config.json"
+  printf ' \t\n' > "$STAGE/config/singbox/config.json"
   repair_empty_config
   assert_value "$STAGE/config/singbox/config.json" package-config
+  # 后台热更新重拷 LIVE_DIR 时也不应将空配置重新覆盖回来。
+  reset_modules
+  printf ' \n' > "$LIVE/config/inbound/inbound.json"
+  if command -v flock >/dev/null 2>&1; then
+    with_user_data_locks commit_hot_update
+    assert_inbound "$LIVE/config/inbound/inbound.json" package
+  fi
 )
 
 test_missing_inbound() (

@@ -434,8 +434,8 @@ backup_package_configs() {
 repair_empty_config() {
   local entry
   for entry in $TEMPLATE_CONFIGS; do
-    [ -s "$MODPATH/$entry" ] && continue
-    # 只补被清空的文件；非空但损坏的配置保留原文，交给 config check 报错。
+    [ -f "$MODPATH/$entry" ] && grep -q '[^[:space:]]' "$MODPATH/$entry" 2>/dev/null && continue
+    # 只补被清空或仅含空白的文件；非空但损坏的配置保留原文，交给 config check 报错。
     [ -s "$INSTALL_TMP/template/$entry" ] || return 1
     mkdir -p "$MODPATH/$(dirname "$entry")" || return 1
     cp "$INSTALL_TMP/template/$entry" "$MODPATH/$entry" || return 1
@@ -466,8 +466,17 @@ write_log() {
 # 返回: 0=已切换，1=切换失败（保留当前模块与暂存目录）。
 #######################################
 commit_hot_update() {
-  local backup_dir="$(dirname "$LIVE_DIR")/.netproxy.install-backup.$$" entry
-  copy_user_data_locked && set_permissions || return 1
+  local backup_dir="$(dirname "$LIVE_DIR")/.netproxy.install-backup.$$" template_tmp entry
+  # 后台切换前保留暂存目录的完备配置，防止重拷 LIVE_DIR 时把空配置写回。
+  template_tmp="$(mktemp -d "$(dirname "$LIVE_DIR")/.netproxy.template.XXXXXX")" || return 1
+  if ! (INSTALL_TMP="$template_tmp" backup_package_configs) \
+    || ! copy_user_data_locked \
+    || ! (INSTALL_TMP="$template_tmp" repair_empty_config) \
+    || ! set_permissions; then
+    rm -rf "$template_tmp"
+    return 1
+  fi
+  rm -rf "$template_tmp"
   NETPROXY_MODULE_DIR="$MODPATH" "$MODPATH/bin/netproxyctl" api init >/dev/null 2>&1 || return 1
   rm -f "$MODPATH/data"/.catalog.netproxy-*.lock || return 1
   # 等待中的 Go 命令必须继续使用原来的锁，而不是目录切换后的第二个锁。

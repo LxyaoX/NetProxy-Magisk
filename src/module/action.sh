@@ -6,7 +6,7 @@
 # 依赖: netproxyctl、su
 #######################################
 
-readonly MODDIR="${0%/*}"
+readonly MODDIR="$(cd "$(dirname "$0")" && pwd)"
 readonly NETPROXY_CTL="$MODDIR/netproxyctl"
 
 [ -x "$NETPROXY_CTL" ] || {
