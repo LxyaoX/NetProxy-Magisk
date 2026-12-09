@@ -280,3 +280,48 @@ func newEditableSubscription(t *testing.T) (root, groupID, groupDir string, serv
 	}
 	return root, groupID, groupDir, server
 }
+
+func TestEditUnchangedCustomHeadersSkipsDownloadAndValidatesValues(t *testing.T) {
+	root := t.TempDir()
+	now := time.Unix(1_700_000_000, 0)
+	metadata := catalog.NewMetadata("sub-headers", "测试订阅", "subscription", "https://example.test/sub", now)
+	metadata.CustomHeaders = map[string]string{"X-Token": "abc"}
+	metadata.ETag = `"etag-1"`
+	metadata.LastModified = "Wed, 01 Nov 2023 00:00:00 GMT"
+	groupDir := filepath.Join(root, metadata.ID)
+	if err := catalog.SaveMetadataAtomic(context.Background(), filepath.Join(groupDir, "meta.json"), metadata); err != nil {
+		t.Fatalf("save metadata: %v", err)
+	}
+
+	sameHeaders := map[string]string{"X-Token": "abc"}
+	newName := "新名称"
+	result, err := Edit(context.Background(), EditOptions{
+		Root: root, GroupID: metadata.ID, Name: &newName, CustomHeaders: &sameHeaders, Now: now,
+	})
+	if err != nil {
+		t.Fatalf("edit unchanged headers: %v", err)
+	}
+	if result.RequiresUpdate {
+		t.Fatal("未变更的 CustomHeaders 不应触发重新下载")
+	}
+	updated, err := catalog.LoadMetadata(context.Background(), filepath.Join(groupDir, "meta.json"), metadata.ID)
+	if err != nil {
+		t.Fatalf("load metadata: %v", err)
+	}
+	if updated.ETag != `"etag-1"` || updated.LastModified != "Wed, 01 Nov 2023 00:00:00 GMT" {
+		t.Fatalf("未变更的 CustomHeaders 不应清空条件缓存头: %+v", updated)
+	}
+
+	badHeaders := map[string]string{"X-Token": "bad\r\nvalue"}
+	if _, err := Edit(context.Background(), EditOptions{
+		Root: root, GroupID: metadata.ID, CustomHeaders: &badHeaders, Now: now,
+	}); err == nil {
+		t.Fatal("包含换行符的自定义请求头应被拒绝")
+	}
+	emptyKeyHeaders := map[string]string{"  ": "value"}
+	if _, err := Edit(context.Background(), EditOptions{
+		Root: root, GroupID: metadata.ID, CustomHeaders: &emptyKeyHeaders, Now: now,
+	}); err == nil {
+		t.Fatal("空白自定义请求头名称应被拒绝")
+	}
+}

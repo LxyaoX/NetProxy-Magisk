@@ -165,10 +165,23 @@ func Edit(ctx context.Context, options EditOptions) (EditResult, error) {
 		}
 	}
 	if options.CustomHeaders != nil {
-		metadata.CustomHeaders = cloneHeaders(*options.CustomHeaders)
-		metadata.ETag = ""
-		metadata.LastModified = ""
-		requiresUpdate = true
+		for key, value := range *options.CustomHeaders {
+			if err := validateEditText(key); err != nil {
+				return EditResult{}, err
+			}
+			if strings.TrimSpace(key) == "" {
+				return EditResult{}, &Error{Code: "subscription.edit_invalid", Message: "自定义请求头名称不能为空"}
+			}
+			if err := validateEditText(value); err != nil {
+				return EditResult{}, err
+			}
+		}
+		if !maps.Equal(metadata.CustomHeaders, *options.CustomHeaders) {
+			metadata.CustomHeaders = cloneHeaders(*options.CustomHeaders)
+			metadata.ETag = ""
+			metadata.LastModified = ""
+			requiresUpdate = true
+		}
 	}
 	if options.AutoUpdate != nil {
 		metadata.AutoUpdate = *options.AutoUpdate
