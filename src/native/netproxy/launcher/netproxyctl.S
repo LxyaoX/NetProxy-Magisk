@@ -22,6 +22,10 @@ scan_argv0:
 
 argv0_scanned:
     cbz     x24, fallback_path
+    // 防止超长 argv[0] 前缀加后缀越界写入 exec_path。
+    sub     x26, x24, x22
+    cmp     x26, #(4096 - 16)
+    b.hi    fallback_path
 
     adrp    x25, exec_path
     add     x25, x25, :lo12:exec_path
