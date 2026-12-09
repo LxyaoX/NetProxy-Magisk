@@ -209,10 +209,12 @@ public final class Main {
         if (installed.applicationInfo == null || installed.applicationInfo.uid / 100000 != 0) throw new SecurityException();
         String[] packages = manager.getPackagesForUid(installed.applicationInfo.uid);
         if (packages == null || packages.length != 1 || !MANAGER_PACKAGE.equals(packages[0])) throw new SecurityException();
-        Signature[] signers = Build.VERSION.SDK_INT >= 28 ? installed.signingInfo.getApkContentsSigners() : installed.signatures;
+        Signature[] signers = Build.VERSION.SDK_INT >= 28
+            ? (installed.signingInfo == null ? null : installed.signingInfo.getApkContentsSigners())
+            : installed.signatures;
         if (signers == null || signers.length != 1 || !MANAGER_CERTIFICATE_SHA256.equals(digest(signers[0].toByteArray()))) throw new SecurityException();
         ProviderInfo provider = manager.resolveContentProvider(AUTHORITY, 0);
-        if (provider == null || !MANAGER_PACKAGE.equals(provider.packageName)
+        if (provider == null || !MANAGER_PACKAGE.equals(provider.packageName) || provider.applicationInfo == null
             || provider.applicationInfo.uid != installed.applicationInfo.uid || provider.exported) throw new SecurityException();
         return provider;
     }
@@ -233,7 +235,8 @@ public final class Main {
         try {
             ProviderInfo expected = verifyManager(manager);
             ProviderInfo bound = (ProviderInfo) holder.getClass().getField("info").get(holder);
-            if (!MANAGER_PACKAGE.equals(bound.packageName) || bound.exported
+            if (bound == null || !MANAGER_PACKAGE.equals(bound.packageName) || bound.exported
+                || bound.applicationInfo == null
                 || bound.applicationInfo.uid != expected.applicationInfo.uid) throw new SecurityException();
             Object remote = holder.getClass().getField("provider").get(holder);
             Class<?> providerType = Class.forName("android.content.IContentProvider");
