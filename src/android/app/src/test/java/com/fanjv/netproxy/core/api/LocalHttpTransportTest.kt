@@ -559,6 +559,23 @@ class LocalHttpTransportTest {
         } finally { destination.delete() }
     }
 
+    @Test fun imageAndDownloadMatchMediaTypeIgnoringCaseAndParameters() = runBlocking {
+        server.enqueue(MockResponse.Builder().addHeader("Content-Type", "Image/PNG; charset=binary").body("png").build())
+        assertEquals("png", transport.image("/android/icons/test").toString(Charsets.UTF_8))
+        server.enqueue(MockResponse.Builder().addHeader("Content-Type", "text/plain").body("bad").build())
+        assertTrue(runCatching { transport.image("/android/icons/test") }.exceptionOrNull() is IllegalArgumentException)
+        val parent = File("build/tmp").apply { mkdirs() }.toPath()
+        val destination = Files.createTempFile(parent, "transport-media-type-", ".gz").toFile()
+        try {
+            server.enqueue(MockResponse.Builder().addHeader("Content-Type", "Application/GZIP; name=diag.tar.gz").body("gz").build())
+            transport.download("/logs/export", emptyMap(), destination)
+            assertEquals("gz", destination.readText())
+            server.enqueue(MockResponse.Builder().addHeader("Content-Type", "text/plain").body("bad").build())
+            assertTrue(runCatching { transport.download("/logs/export", emptyMap(), destination) }.exceptionOrNull() is IllegalArgumentException)
+            assertFalse(destination.exists())
+        } finally { destination.delete() }
+    }
+
     @Test fun sseCancellationDoesNotInterruptPooledShortRequests() = runBlocking {
         server.enqueue(MockResponse(body = "before"))
         assertEquals("before", read())

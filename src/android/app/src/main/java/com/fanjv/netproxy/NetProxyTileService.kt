@@ -3,8 +3,8 @@ package com.fanjv.netproxy
 import android.graphics.drawable.Icon
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -27,28 +27,40 @@ class NetProxyTileService : TileService() {
         refreshTile()
     }
 
+    override fun onStopListening() {
+        super.onStopListening()
+        refreshJob?.cancel()
+        refreshJob = null
+    }
+
     override fun onClick() {
         super.onClick()
         if (toggleJob?.isActive == true) return
 
-        val currentRunning = lastKnownRunning ?: when (qsTile?.state) {
+        val previousRunning = lastKnownRunning ?: when (qsTile?.state) {
             Tile.STATE_ACTIVE -> true
             Tile.STATE_INACTIVE -> false
             else -> false
         }
-        val targetRunning = !currentRunning
+        val targetRunning = !previousRunning
 
         refreshJob?.cancel()
         lastKnownRunning = targetRunning
         applyTileState(targetRunning)
 
         toggleJob = serviceScope.launch {
-            try {
+            val actionSucceeded = try {
                 repository.action(if (targetRunning) "start" else "stop")
+                true
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
+                false
             }
-            syncTileState()
+            if (!syncTileState() && !actionSucceeded) {
+                // 启停请求与状态回读均失败时回滚乐观状态，避免磁贴长期停留在错误状态。
+                lastKnownRunning = previousRunning
+                applyTileState(previousRunning)
+            }
         }
     }
 
@@ -66,10 +78,10 @@ class NetProxyTileService : TileService() {
                     setOf("preparing", "starting", "ready")
             lastKnownRunning = isRunning
             applyTileState(isRunning)
-            isRunning
+            true
         } catch (error: Exception) {
             if (error is CancellationException) throw error
-            lastKnownRunning ?: false
+            false
         }
     }
 

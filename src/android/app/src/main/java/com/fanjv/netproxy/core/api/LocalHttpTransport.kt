@@ -122,8 +122,8 @@ internal class LocalHttpTransport internal constructor(
         return execute(pinned(credentials.certificate_sha256), requestBuilder(credentials, path, emptyMap()).build(),
             credentials, 15_000) { response ->
             if (response.code != 200) fail(response, "api.image_failed", "无法读取应用图标")
-            require(response.body.contentType()?.toString() == "image/png")
-            LimitedInputStream(response.body.byteStream(), 256 * 1024).readBytes()
+            require(response.body.contentType()?.let { it.type == "image" && it.subtype == "png" } == true)
+            LimitedInputStream(response.body.byteStream(), 256 * 1024).use { it.readBytes() }
         }
     }
 
@@ -133,7 +133,7 @@ internal class LocalHttpTransport internal constructor(
             execute(pinned(credentials.certificate_sha256), requestBuilder(credentials, path, query).build(),
                 credentials, 150_000) { response ->
                 if (!response.isSuccessful) fail(response, "api.download_failed", "诊断包下载失败")
-                require(response.body.contentType()?.toString() == "application/gzip")
+                require(response.body.contentType()?.let { it.type == "application" && it.subtype == "gzip" } == true)
                 try {
                     val length = response.body.contentLength()
                     require(length <= DIAGNOSTIC_LIMIT)
