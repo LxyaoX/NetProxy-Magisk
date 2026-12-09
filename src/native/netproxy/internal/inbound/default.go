@@ -32,15 +32,37 @@ func EnsureInitialized(path string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	// 先写同目录临时文件再改名，避免并发读取到半份配置。
-	temporary := path + ".init"
-	if err := os.WriteFile(temporary, defaultContent, 0o600); err != nil {
+	// 每次重建使用独立临时文件并落盘后改名，避免并发初始化互相截断同一路径。
+	file, err := os.CreateTemp(filepath.Dir(path), ".inbound-init-*")
+	if err != nil {
+		return err
+	}
+	temporary := file.Name()
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.Remove(temporary)
+		}
+	}()
+	if err := file.Chmod(0o600); err != nil {
+		_ = file.Close()
+		return err
+	}
+	if _, err := file.Write(defaultContent); err != nil {
+		_ = file.Close()
+		return err
+	}
+	if err := file.Sync(); err != nil {
+		_ = file.Close()
+		return err
+	}
+	if err := file.Close(); err != nil {
 		return err
 	}
 	if err := os.Rename(temporary, path); err != nil {
-		_ = os.Remove(temporary)
 		return err
 	}
+	cleanup = false
 	return nil
 }
 

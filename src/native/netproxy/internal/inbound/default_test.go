@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 )
 
@@ -41,8 +42,9 @@ func TestEnsureInitializedRestoresClearedConfig(t *testing.T) {
 		if !bytes.Equal(restored, defaultContent) {
 			t.Fatal("恢复内容应等于内置出厂配置")
 		}
-		if _, err := os.Stat(path + ".init"); !os.IsNotExist(err) {
-			t.Fatal("临时文件应在改名后消失")
+		matches, err := filepath.Glob(filepath.Join(filepath.Dir(path), ".inbound-init-*"))
+		if err != nil || len(matches) != 0 {
+			t.Fatalf("临时文件应在改名后消失: %v %v", matches, err)
 		}
 	}
 }
@@ -79,5 +81,38 @@ func TestEnsureInitializedKeepsInvalidContent(t *testing.T) {
 	}
 	if _, err := Load(path); err == nil {
 		t.Fatal("无效配置仍应报错")
+	}
+}
+
+func TestEnsureInitializedConcurrentSafe(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "inbound", "inbound.json")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	const workers = 8
+	var group sync.WaitGroup
+	errors := make(chan error, workers)
+	for range workers {
+		group.Add(1)
+		go func() {
+			defer group.Done()
+			cfg, err := Load(path)
+			if err != nil {
+				errors <- err
+				return
+			}
+			if cfg.Backend != "ebpf" {
+				errors <- os.ErrInvalid
+			}
+		}()
+	}
+	group.Wait()
+	close(errors)
+	for err := range errors {
+		t.Fatalf("并发初始化入站配置失败: %v", err)
 	}
 }
