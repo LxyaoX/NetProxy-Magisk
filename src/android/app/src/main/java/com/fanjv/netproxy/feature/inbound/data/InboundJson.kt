@@ -24,7 +24,7 @@ internal fun JsonObject.ebpfDataPlane(path: String): String {
     return textAt("data_plane").ifEmpty { if (path == "local") "cgroup" else "socket_assign" }
 }
 internal fun JsonObject.listAt(key: String): List<String> = when (val value = this[key]) {
-    is JsonArray -> value.map { (it as JsonPrimitive).content }
+    is JsonArray -> value.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
     is JsonPrimitive -> listOfNotNull(value.contentOrNull).filter(String::isNotBlank)
     else -> emptyList()
 }

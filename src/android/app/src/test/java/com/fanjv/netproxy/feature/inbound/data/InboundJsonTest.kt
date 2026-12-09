@@ -110,4 +110,11 @@ class InboundJsonTest {
         assertEquals(original["route_address_set"], changed["route_address_set"])
         assertEquals(listOf("192.168.0.0/16"), changed.listAt("route_exclude_address"))
     }
+
+    @Test fun listAtSkipsNonPrimitiveAndNullArrayElements() {
+        val original = inboundJson.parseToJsonElement(
+            """{"bypass_port":[53,null,{"bad":1},["nested"],"ap0"]}"""
+        ).jsonObject
+        assertEquals(listOf("53", "ap0"), original.listAt("bypass_port"))
+    }
 }
