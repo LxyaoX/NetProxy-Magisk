@@ -115,6 +115,10 @@ func ReadConfig(options Options, target string) (map[string]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	if isInboundConfig(target) {
+		// 读取不校验内容：编辑器仍要能打开损坏的 JSON 手工修复，只重建被清空的文件。
+		_ = inbound.EnsureInitialized(path)
+	}
 	content, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
@@ -289,6 +293,11 @@ func applyConfigLocked(ctx context.Context, options Options, target, destination
 	inboundTarget := target == "inbound" || strings.HasPrefix(target, "inbound/")
 	moduleTarget := target == "module" || strings.HasPrefix(target, "module/")
 	if section != "" || expectedRevision != "" || inboundTarget {
+		if inboundTarget {
+			if err := inbound.EnsureInitialized(destination); err != nil {
+				return "", err
+			}
+		}
 		var err error
 		current, err = os.ReadFile(destination)
 		if err != nil {
@@ -648,6 +657,11 @@ func copyDirectory(source, destination string) error {
 		}
 		return copyFile(target, path, 0o600)
 	})
+}
+
+// isInboundConfig 判断客户端目标是否指向受管入站文件。
+func isInboundConfig(target string) bool {
+	return target == "inbound" || strings.HasPrefix(target, "inbound/")
 }
 
 // ResolveConfig 将客户端配置 ID 安全解析为模块内文件。

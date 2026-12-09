@@ -33,6 +33,7 @@ Earlier releases are documented in the [Chinese changelog](/changelog).
 - The default local data plane is now `cgroup`; shared networks keep `socket_assign`. An omitted `data_plane` is projected per path and written explicitly to the runtime config.
 - Data plane option labels drop the "recommended"/"compatibility" suffixes, so all three values show their native names.
 - Removed the TUN inbound backend together with its manager form, backend switching flow, `inbound/tun` config partition, CLI target, tests and documentation. The managed inbound is now eBPF only.
+- A cleared or deleted `inbound.json` is rebuilt from the bundled factory config instead of leaving the manager stuck on the "inbound must be a JSON object" error. Content that is invalid but non-empty is kept as-is and still reported, so it can be repaired by hand.
 - `backend` in `inbound.json` accepts only `ebpf`. A `tun` partition written by an older version is dropped on read, so no manual cleanup is needed after upgrading.
 
 ## Version 8.8.0 (2026-12-08)

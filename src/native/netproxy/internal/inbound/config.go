@@ -52,6 +52,10 @@ func validationError(code, field, message string) error {
 }
 
 func Load(path string) (Config, error) {
+	// 清空或删除过配置的设备不应停在“inbound 必须是 JSON 对象”上：先恢复出厂内容。
+	if err := EnsureInitialized(path); err != nil {
+		return Config{}, err
+	}
 	content, err := os.ReadFile(path)
 	if err != nil {
 		return Config{}, err

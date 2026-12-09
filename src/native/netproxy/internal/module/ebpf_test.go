@@ -187,10 +187,11 @@ func TestProbeEBPFErrorsAndCancellation(t *testing.T) {
 			t.Fatalf("取消被诊断错误覆盖: data=%#v err=%v want=%v", data, err, want)
 		}
 	}
-	if err := os.Remove(options.InboundConfig); err != nil {
+	// 空文件会按出厂配置重建；截断的 JSON 才代表需要报给调用方的加载错误。
+	if err := os.WriteFile(options.InboundConfig, []byte(`{"backend":`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if data, err := ProbeEBPF(t.Context(), options, "configured", false); data != nil || !os.IsNotExist(err) {
+	if data, err := ProbeEBPF(t.Context(), options, "configured", false); data != nil || err == nil {
 		t.Fatalf("加载错误被包装: data=%#v err=%v", data, err)
 	}
 	if err := os.WriteFile(options.InboundConfig, []byte(`{}`), 0o600); err != nil {

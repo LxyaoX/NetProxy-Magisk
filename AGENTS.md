@@ -34,7 +34,7 @@
 - Catalog Provider 标签等于唯一资源名称，内部 ID 仅用于目录与业务定位。创建和改名在 Catalog 锁内处理重名；订阅更新不得根据响应头改名。改名会变更节点完整标签，显式引用存在时拒绝改名，运行中改名复用配置事务重载。
 - 默认 Proxy 无代理节点时使用 block，不能静默直连。自动测速组仅由原生配置定义。
 - eBPF 是 sing-box 的入站实现，不是独立代理核心。服务、模式和节点切换文案继续使用“服务”或“sing-box”，不要泛化为“eBPF 服务”。
-- `config/inbound/inbound.json` 是 backend、独立 Root 策略、共用 app 策略与 eBPF 原生参数的唯一事实源，不在 module.json 或客户端偏好中双写。外层固定为 `backend/root_policy/app/ebpf`，`backend` 只能为 `ebpf`；原生对象的 type 匹配分区、tag 固定为 `netproxy-in`；主配置不得重复定义受管 eBPF 入站或占用该标签。旧版本遗留的 `tun` 分区在读取时丢弃，不再回写。
+- `config/inbound/inbound.json` 是 backend、独立 Root 策略、共用 app 策略与 eBPF 原生参数的唯一事实源，不在 module.json 或客户端偏好中双写。外层固定为 `backend/root_policy/app/ebpf`，`backend` 只能为 `ebpf`；原生对象的 type 匹配分区、tag 固定为 `netproxy-in`；主配置不得重复定义受管 eBPF 入站或占用该标签。旧版本遗留的 `tun` 分区在读取时丢弃，不再回写。文件被清空或删除时，`inbound.Load` 先用内置出厂配置（`internal/inbound/default.json`，必须与安装包模板逐字节一致）重建再解析；非空但无效的内容保留原文并报错，不静默覆盖用户数据。
 - `root_policy=default/include/exclude` 独立于 app 开关与名单模式，只投影本机 UID 0，不改原生模板；default 不干预，include 覆盖 UID 0 的原生 UID 排除，exclude 排除 UID 0。空 include 原生表示不限 UID，不得为接管 Root 将其收窄为只含 0；空应用白名单仍可仅接管 Root。原生 include_android_user 通过内核生成排除范围，不能当成 UID include；接管 Root 时该用户范围必须包含用户 0，否则报冲突，不扩大用户范围。仅 eBPF shared 时不应用 Root 策略，也不因该字段变化重载。管理器通用选择即时保存，先提交已确认原生草稿；完整 JSON 编辑入口位于右上角菜单，不在应用列表伪造 Root 条目。
 - 唯一核心运行时配置为 `runtime/config.json`，追加当前选择的一个受管入站。切换不转换或清空另一套参数，失败不自动改用另一后端。
 - 分应用策略持久化严格的 `<user-id>:<package>` 引用，Android 每个用户独立展示；Go 通过 Android package service 查询 UID，运行时生成 `include_uid` / `exclude_uid`。

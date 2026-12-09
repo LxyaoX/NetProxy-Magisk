@@ -162,6 +162,9 @@ func UpdateApp(ctx context.Context, options Options, action, value string) (data
 		return AppPolicy{}, err
 	}
 	defer release()
+	if err := inbound.EnsureInitialized(options.InboundConfig); err != nil {
+		return AppPolicy{}, err
+	}
 	content, err := os.ReadFile(options.InboundConfig)
 	if err != nil {
 		return AppPolicy{}, err

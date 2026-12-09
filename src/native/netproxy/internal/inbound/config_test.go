@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json/jsontext"
 	json "encoding/json/v2"
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -52,8 +51,18 @@ func TestLoadAndV2RoundTrip(t *testing.T) {
 	if err := Validate(content, ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Load(filepath.Join(t.TempDir(), "missing")); !errors.Is(err, os.ErrNotExist) {
+	// 被删除的配置在读取时按出厂内容重建，不再向调用方暴露不存在的路径。
+	missing := filepath.Join(t.TempDir(), "missing")
+	restored, err := Load(missing)
+	if err != nil {
 		t.Fatal(err)
+	}
+	written, err := os.ReadFile(missing)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if restored.Backend != "ebpf" || !bytes.Equal(written, defaultContent) {
+		t.Fatal("缺失的配置应恢复为内置出厂配置")
 	}
 }
 
