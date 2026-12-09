@@ -212,13 +212,14 @@ func startPreparedService(ctx context.Context, options Options, prepared Prepare
 		return failServiceStart(options, 0, 0, "service.launch_failed", "sing-box 进程启动失败", err)
 	}
 	pid := command.Process.Pid
+	// 常驻 Worker 直接拉起内核时，后台回收退出状态，避免反复启停累积僵尸子进程。
+	go func() { _ = command.Wait() }()
 	stage = "cgroup"
 	if err := ensureSingBoxRootCgroup(pid); err != nil {
 		_ = logFile.Close()
 		cause := &lifecycleFailure{"service.cgroup_failed", "sing-box 无法加入 root cgroup: " + err.Error(), err}
 		return failServiceStart(options, pid, 0, cause.code, "", checkpoint.failure(logFile.Name(), cause))
 	}
-	_ = command.Process.Release()
 	_ = logFile.Close()
 	startedAt := time.Now().Unix()
 	stage = "state"

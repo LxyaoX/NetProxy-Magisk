@@ -499,3 +499,22 @@ func TestSubscriptionRejectsRedirectLoop(t *testing.T) {
 		t.Fatalf("重定向循环未按安全策略终止: requests=%d err=%v", len(requests), err)
 	}
 }
+
+func TestSubscriptionRejectsOverflowUpdateInterval(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Profile-Update-Interval", "9223372036854775807")
+		_, _ = w.Write([]byte("socks://example.com:1080#node"))
+	}))
+	defer server.Close()
+
+	response, err := fetch.Subscription(t.Context(), fetch.Request{URL: server.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if response.Metadata.UpdateIntervalSeconds != nil {
+		t.Fatalf("溢出更新间隔不应写入秒数: %d", *response.Metadata.UpdateIntervalSeconds)
+	}
+	if len(response.Metadata.Diagnostics) != 1 || response.Metadata.Diagnostics[0].Code != "header.profile_update_interval_invalid" {
+		t.Fatalf("溢出更新间隔应记录诊断: %+v", response.Metadata.Diagnostics)
+	}
+}

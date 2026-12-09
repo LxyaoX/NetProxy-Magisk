@@ -584,3 +584,15 @@ func TestEventsSendSnapshotAndCloseWithServer(t *testing.T) {
 		t.Fatal("事件流阻止管理服务停止")
 	}
 }
+
+func TestDecodeRequestAcceptsCaseInsensitiveJSONMediaType(t *testing.T) {
+	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"ok":true}`))
+	req.Header.Set("Content-Type", "Application/JSON; charset=utf-8")
+	var payload map[string]bool
+	if err := decodeRequest(req, &payload); err != nil {
+		t.Fatalf("大小写不敏感的 JSON 媒体类型应被接受: %v", err)
+	}
+	if !payload["ok"] {
+		t.Fatalf("解析结果异常: %+v", payload)
+	}
+}

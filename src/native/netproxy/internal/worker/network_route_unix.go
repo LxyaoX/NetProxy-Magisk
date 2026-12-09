@@ -25,6 +25,9 @@ func readActiveNetworkInterface(ctx context.Context) (string, error) {
 	if deadline, ok := ctx.Deadline(); ok {
 		timeout = min(timeout, time.Until(deadline))
 	}
+	if timeout <= 0 {
+		return "", context.DeadlineExceeded
+	}
 	if err := handle.SetSocketTimeout(timeout); err != nil {
 		return "", err
 	}

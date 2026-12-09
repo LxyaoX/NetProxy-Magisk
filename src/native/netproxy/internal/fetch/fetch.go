@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"mime"
 	"net"
 	"net/http"
@@ -316,8 +317,9 @@ func parseMetadata(response *http.Response) Metadata {
 		metadata.FileName = decodeDispositionFileName(metadata.ContentDisposition)
 	}
 	if rawInterval := strings.TrimSpace(response.Header.Get("Profile-Update-Interval")); rawInterval != "" {
-		if hours, err := strconv.ParseInt(rawInterval, 10, 64); err == nil && hours > 0 {
-			seconds := hours * int64(time.Hour/time.Second)
+		const secondsPerHour = int64(time.Hour / time.Second)
+		if hours, err := strconv.ParseInt(rawInterval, 10, 64); err == nil && hours > 0 && hours <= math.MaxInt64/secondsPerHour {
+			seconds := hours * secondsPerHour
 			metadata.UpdateIntervalSeconds = &seconds
 		} else {
 			metadata.Diagnostics = append(metadata.Diagnostics, provider.Diagnostic{

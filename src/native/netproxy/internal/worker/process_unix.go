@@ -3,6 +3,7 @@
 package worker
 
 import (
+	"bytes"
 	"os"
 	"os/exec"
 	"strconv"
@@ -19,10 +20,16 @@ func isProcessRunningPID(pid int) bool {
 	if pid <= 0 {
 		return false
 	}
-	if _, err := os.Stat("/proc/" + itoa(pid)); err != nil {
+	content, err := os.ReadFile("/proc/" + itoa(pid) + "/stat")
+	if err != nil {
 		return false
 	}
-	return true
+	_, fields, found := strings.CutLast(string(content), ")")
+	if !found {
+		return false
+	}
+	state := strings.Fields(fields)
+	return len(state) > 0 && state[0] != "Z" && state[0] != "X"
 }
 
 func isWorkerProcessPID(pid int) bool {
@@ -62,7 +69,8 @@ func isProcessRunning(binary string) bool {
 		if err != nil {
 			continue
 		}
-		if len(content) > 0 && string(strings.Split(string(content), "\x00")[0]) == binary {
+		argv0, _, _ := bytes.Cut(content, []byte{0})
+		if len(argv0) > 0 && string(argv0) == binary {
 			return true
 		}
 	}

@@ -317,7 +317,8 @@ func decodeRequest(r *http.Request, target any) error {
 }
 
 func decodeRequestLimit(r *http.Request, target any, limit int64) error {
-	if media := strings.TrimSpace(strings.SplitN(r.Header.Get("Content-Type"), ";", 2)[0]); media != "application/json" {
+	media, _, _ := strings.Cut(r.Header.Get("Content-Type"), ";")
+	if !strings.EqualFold(strings.TrimSpace(media), "application/json") {
 		return invalid("请求正文必须为 application/json")
 	}
 	tooLarge := func() error {
