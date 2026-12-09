@@ -62,6 +62,9 @@ func ResolveGroup(ctx context.Context, root, query string) (string, error) {
 
 // GroupContainsTag 判断分组是否包含指定节点标签。
 func GroupContainsTag(ctx context.Context, root, groupID, tag string) (bool, error) {
+	if strings.TrimSpace(root) == "" || !isValidGroupID(groupID) {
+		return false, errors.New("Catalog 分组参数无效")
+	}
 	release, err := acquireCatalogRootAndRecover(ctx, root)
 	if err != nil {
 		return false, err

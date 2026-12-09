@@ -321,3 +321,34 @@ func TestCatalogGroupInitialization(t *testing.T) {
 		t.Fatalf("ensure existing group: %v", err)
 	}
 }
+
+func TestCatalogNodeMutationsInferGroupIDFromDir(t *testing.T) {
+	root := t.TempDir()
+	now := time.Unix(1_700_000_000, 0)
+	if _, err := importTestGroup(testImportOptions{
+		Root: root, GroupID: "local-test", Name: "本地配置",
+		Input: "socks://example.com:1080#FIRST", Now: now,
+	}); err != nil {
+		t.Fatalf("import group: %v", err)
+	}
+	groupDir := filepath.Join(root, "local-test")
+
+	appended, err := AppendNode(context.Background(), MutationOptions{
+		GroupDir: groupDir, Input: "socks://example.net:1081#SECOND", Now: now,
+	})
+	if err != nil || appended.GroupID != "local-test" || appended.NodeCount != 2 {
+		t.Fatalf("append without GroupID: result=%+v err=%v", appended, err)
+	}
+	edited, err := EditNode(context.Background(), MutationOptions{
+		GroupDir: groupDir, Tag: "FIRST", Input: "socks://edited.example:1082#EDITED", Now: now,
+	})
+	if err != nil || edited.GroupID != "local-test" || edited.NodeCount != 2 {
+		t.Fatalf("edit without GroupID: result=%+v err=%v", edited, err)
+	}
+	removed, err := RemoveNode(context.Background(), MutationOptions{
+		GroupDir: groupDir, Tag: "SECOND", Now: now,
+	})
+	if err != nil || removed.GroupID != "local-test" || removed.NodeCount != 1 {
+		t.Fatalf("remove without GroupID: result=%+v err=%v", removed, err)
+	}
+}

@@ -58,6 +58,9 @@ func TestReservedGroupIDsAreRejectedByDirectOperations(t *testing.T) {
 			if _, err := PrivateMetadata(context.Background(), root, groupID); err == nil {
 				t.Fatal("保留分组 ID 不应读取元数据")
 			}
+			if _, err := GroupContainsTag(context.Background(), root, groupID, "node"); err == nil {
+				t.Fatal("保留分组 ID 不应查询节点标签")
+			}
 			if err := DeleteGroup(context.Background(), root, groupID); err == nil {
 				t.Fatal("保留分组 ID 不应删除目录")
 			}

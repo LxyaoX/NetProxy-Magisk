@@ -206,7 +206,7 @@ func AppendNodeContent(ctx context.Context, options MutationOptions, content []b
 }
 
 func appendNode(ctx context.Context, options MutationOptions, parse func() (provider.ParseResult, error)) (MutationResult, error) {
-	if err := validateMutationOptions(options, false); err != nil {
+	if err := validateMutationOptions(&options, false); err != nil {
 		return MutationResult{}, err
 	}
 	release, err := acquireCatalogMutation(ctx, filepath.Dir(options.GroupDir), options.GroupID)
@@ -244,7 +244,7 @@ func appendNode(ctx context.Context, options MutationOptions, parse func() (prov
 
 // RemoveNode 从 Catalog 分组中删除指定标签。
 func RemoveNode(ctx context.Context, options MutationOptions) (MutationResult, error) {
-	if err := validateMutationOptions(options, true); err != nil {
+	if err := validateMutationOptions(&options, true); err != nil {
 		return MutationResult{}, err
 	}
 	release, err := acquireCatalogMutation(ctx, filepath.Dir(options.GroupDir), options.GroupID)
@@ -285,7 +285,7 @@ func EditNodeContent(ctx context.Context, options MutationOptions, content []byt
 }
 
 func editNode(ctx context.Context, options MutationOptions, parse func() (provider.ParseResult, error)) (MutationResult, error) {
-	if err := validateMutationOptions(options, true); err != nil {
+	if err := validateMutationOptions(&options, true); err != nil {
 		return MutationResult{}, err
 	}
 	release, err := acquireCatalogMutation(ctx, filepath.Dir(options.GroupDir), options.GroupID)
@@ -325,7 +325,7 @@ func validateAndCommitMutation(ctx context.Context, options MutationOptions, doc
 	return commitMutation(ctx, options.GroupDir, document, metadata, result, options.Now)
 }
 
-func validateMutationOptions(options MutationOptions, requireTag bool) error {
+func validateMutationOptions(options *MutationOptions, requireTag bool) error {
 	if strings.TrimSpace(options.GroupDir) == "" {
 		return errors.New("Catalog 分组目录不能为空")
 	}
