@@ -70,12 +70,8 @@ internal data class NodeEditDraft(
         )
         fun flag(before: Boolean, after: Boolean, vararg path: String) =
             patch(before, after, JsonPrimitive(after), *path)
-        fun list(before: String, after: String, separator: String, vararg path: String) = patch(
-            before, after,
-            after.takeIf { it.isNotBlank() }?.let { value ->
-                JsonArray(value.split(separator).map(String::trim).filter(String::isNotEmpty).map(::JsonPrimitive))
-            }, *path
-        )
+        fun list(before: String, after: String, separator: String, vararg path: String) =
+            patch(before, after, after.stringListOrNull(separator), *path)
 
         text(initial.tag, fields.tag, "tag")
         text(initial.type, fields.type, "type")
@@ -239,7 +235,7 @@ private fun MutableMap<String, JsonElement>.switchProtocol(before: String, field
             number("up_mbps", fields.upMbps)
             number("down_mbps", fields.downMbps)
             optional("hop_interval", fields.hopInterval)
-            if (fields.serverPorts.isNotBlank()) putIfAbsent("server_ports", fields.serverPorts.stringList(","))
+            fields.serverPorts.stringListOrNull(",")?.let { putIfAbsent("server_ports", it) }
             if (fields.obfsType != "none") putIfAbsent("obfs", JsonObject(mapOf("type" to JsonPrimitive(fields.obfsType), "password" to JsonPrimitive(fields.obfsPassword))))
         }
         "tuic" -> {
@@ -276,7 +272,7 @@ private fun switchTransport(original: JsonObject?, before: String, fields: NodeE
                     if (fields.host.isNotEmpty()) headers[key] = JsonPrimitive(fields.host) else headers.remove(key)
                     if (headers.isEmpty()) transport.remove("headers") else transport["headers"] = JsonObject(headers)
                 }
-                "http" -> if (fields.host.isNotEmpty()) transport["host"] = fields.host.stringList(",") else transport.remove("host")
+                "http" -> fields.host.stringListOrNull(",")?.let { transport["host"] = it } ?: transport.remove("host")
                 "httpupgrade" -> if (fields.host.isNotEmpty()) transport["host"] = JsonPrimitive(fields.host) else transport.remove("host")
             }
         }
@@ -285,8 +281,10 @@ private fun switchTransport(original: JsonObject?, before: String, fields: NodeE
     return JsonObject(transport)
 }
 
-private fun String.stringList(separator: String): JsonArray =
-    JsonArray(split(separator).map(String::trim).filter(String::isNotEmpty).map(::JsonPrimitive))
+private fun String.stringListOrNull(separator: String): JsonArray? =
+    split(separator).map(String::trim).filter(String::isNotEmpty)
+        .takeIf { it.isNotEmpty() }
+        ?.let { JsonArray(it.map(::JsonPrimitive)) }
 
 private fun JsonObject.outbound(): JsonObject = if (containsKey("outbounds")) {
     (get("outbounds") as JsonArray).first() as JsonObject

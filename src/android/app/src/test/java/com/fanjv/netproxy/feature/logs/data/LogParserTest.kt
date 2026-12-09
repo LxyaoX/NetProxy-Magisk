@@ -116,6 +116,15 @@ class LogParserTest {
     }
 
     @Test
+    fun parseKernelExtractsRoutedOutboundTagContainingSpaces() {
+        val line = "2026-08-13T12:00:00Z INFO routing: routed connection from 10.0.0.2:1234 to example.com:443 [HK 01]"
+
+        val item = LogParser.parseKernel(line).single()
+
+        assertEquals(OutboundFlow("10.0.0.2:1234", "example.com:443", "HK 01"), item.outboundFlow)
+    }
+
+    @Test
     fun parseKernelPrefersTagConnectionOverMessagePrefix() {
         val item = LogParser.parseKernel(
             "INFO[0000] [12345 2ms] routing: [67890 3s] connected"

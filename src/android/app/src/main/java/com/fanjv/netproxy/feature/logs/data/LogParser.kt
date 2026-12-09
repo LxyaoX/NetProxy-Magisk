@@ -70,7 +70,7 @@ internal object LogParser {
 
     // 路由日志：routed connection from X to Y [outbound]
     private val routingPattern =
-        Pattern.compile("""routed connection from (\S+) to (\S+) \[(\S+)]""")
+        Pattern.compile("""routed connection from (\S+) to (\S+) \[([^]]+)]""")
 
     // 出站连接明细（如 outbound connection to 1.1.1.1:443）
     private val outboundConnPattern =

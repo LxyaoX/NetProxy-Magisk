@@ -146,4 +146,11 @@ class NodeEditDraftTest {
         assertEquals(draft.original["obfs"]!!.jsonObject["password"], obfs["password"])
         assertEquals(JsonPrimitive("keep"), obfs["extension"])
     }
+
+    @Test fun separatorOnlyListInputsRemoveListFieldsInsteadOfWritingEmptyArrays() {
+        val draft = NodeEditDraft.parse("""{"type":"hysteria2","server_ports":["443:444"],"tls":{"enabled":true,"alpn":["h3"]}}""")
+        val result = draft.copy(fields = draft.fields.copy(serverPorts = " , , ", alpn = ",")).toJson()
+        assertFalse(result.containsKey("server_ports"))
+        assertFalse(result["tls"]!!.jsonObject.containsKey("alpn"))
+    }
 }
