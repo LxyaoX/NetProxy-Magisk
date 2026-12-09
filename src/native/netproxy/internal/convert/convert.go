@@ -63,7 +63,7 @@ func Input(ctx context.Context, input string, allowInsecure bool) (provider.Pars
 }
 
 func Content(ctx context.Context, content string, allowInsecure bool) (provider.ParseResult, error) {
-	trimmed := strings.TrimSpace(content)
+	trimmed := strings.TrimSpace(strings.TrimPrefix(content, "\uFEFF"))
 	if trimmed == "" {
 		diagnostic := provider.Diagnostic{Code: "input.empty", Message: "input is empty"}
 		return provider.ParseResult{Diagnostics: []provider.Diagnostic{diagnostic}}, &DiagnosticsError{Diagnostics: []provider.Diagnostic{diagnostic}}

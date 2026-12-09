@@ -103,3 +103,14 @@ func TestSOCKSLinkFragmentDecoding(t *testing.T) {
 		}
 	}
 }
+
+func TestContentStripsLeadingUTF8BOM(t *testing.T) {
+	content := "\uFEFF" + `{"outbounds":[{"type":"socks","tag":"bom-node","server":"example.com","server_port":1080}]}`
+	result, err := convert.Content(context.Background(), content, false)
+	if err != nil {
+		t.Fatalf("BOM-prefixed content failed: %v", err)
+	}
+	if len(result.Document.Outbounds) != 1 || result.Document.Outbounds[0].Tag != "bom-node" {
+		t.Fatalf("unexpected outbounds: %#v", result.Document.Outbounds)
+	}
+}
