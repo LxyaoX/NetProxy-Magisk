@@ -32,6 +32,29 @@ class DashboardSnapshotReducerTest {
     }
 
     @Test
+    fun `resets cpu baseline when core restarts or stops`() {
+        val reducer = DashboardSnapshotReducer(totalMemoryBytes = 2_000)
+        val initial = CatalogDashboardUiState()
+        reducer.reduce(initial, service(pid = 10, coreStartedAtMillis = 100, processTicks = 10, systemTicks = 100), 1_000, "--")
+
+        val restarted = reducer.reduce(
+            initial,
+            service(pid = 11, coreStartedAtMillis = 200, processTicks = 30, systemTicks = 200),
+            2_000,
+            "--"
+        )
+        assertEquals(0f, restarted.cpuUsage)
+
+        val stopped = reducer.reduce(
+            restarted,
+            service(state = "stopped", pid = 11, coreStartedAtMillis = 200, processTicks = 50, systemTicks = 300),
+            3_000,
+            "--"
+        )
+        assertEquals(0f, stopped.cpuUsage)
+    }
+
+    @Test
     fun `uses service ready time as the only startup time`() {
         val reducer = DashboardSnapshotReducer(totalMemoryBytes = 1)
 
@@ -81,7 +104,9 @@ class DashboardSnapshotReducerTest {
     }
 
     private fun service(
+        state: String = "ready",
         pid: Int = 10,
+        coreStartedAtMillis: Long = 0,
         readyAt: Long = 1,
         download: Long = 0,
         upload: Long = 0,
@@ -91,8 +116,9 @@ class DashboardSnapshotReducerTest {
         outboundMode: String = "Rule",
         configuredOutboundMode: String = outboundMode
     ) = ServiceStatusSnapshot(
-        state = "ready",
+        state = state,
         pid = pid,
+        coreStartedAtMillis = coreStartedAtMillis,
         readyAt = readyAt,
         downloadTotal = download,
         uploadTotal = upload,

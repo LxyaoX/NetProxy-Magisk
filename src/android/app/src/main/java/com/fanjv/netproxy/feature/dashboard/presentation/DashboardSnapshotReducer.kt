@@ -7,6 +7,8 @@ internal class DashboardSnapshotReducer(
     private val totalMemoryBytes: Long
 ) {
     private var lastCpuSample: Pair<Long, Long>? = null
+    private var lastCoreStartedAtMillis: Long = 0L
+    private var lastPid: Int? = null
 
     fun reduce(
         current: CatalogDashboardUiState,
@@ -16,13 +18,18 @@ internal class DashboardSnapshotReducer(
     ): CatalogDashboardUiState {
         val nowSeconds = nowMillis / 1000
         val displayedReadyAt = service.readyAt
-        val displayedUptime = if (displayedReadyAt > 0 && service.state == "ready") {
+        val isReady = service.state == "ready"
+        val displayedUptime = if (displayedReadyAt > 0 && isReady) {
             (nowSeconds - displayedReadyAt).coerceAtLeast(0)
         } else {
             service.uptimeSeconds
         }
+        val coreRestarted =
+            (service.coreStartedAtMillis > 0 && lastCoreStartedAtMillis > 0 &&
+                service.coreStartedAtMillis != lastCoreStartedAtMillis) ||
+                (service.pid != null && lastPid != null && service.pid != lastPid)
         val cpuSample = service.processCpuTicks to service.systemCpuTicks
-        val previousCpu = lastCpuSample
+        val previousCpu = if (isReady && !coreRestarted) lastCpuSample else null
         val cpuUsage = if (previousCpu != null) {
             val processDelta = (cpuSample.first - previousCpu.first).coerceAtLeast(0)
             val systemDelta = (cpuSample.second - previousCpu.second).coerceAtLeast(0)
@@ -36,10 +43,14 @@ internal class DashboardSnapshotReducer(
         } else 0f
         val traffic = service.downloadTotal to service.uploadTotal
 
-        if (service.state == "ready") {
+        if (isReady) {
             lastCpuSample = cpuSample
+            lastCoreStartedAtMillis = service.coreStartedAtMillis
+            lastPid = service.pid
         } else {
             lastCpuSample = null
+            lastCoreStartedAtMillis = 0L
+            lastPid = null
         }
 
         return current.copy(

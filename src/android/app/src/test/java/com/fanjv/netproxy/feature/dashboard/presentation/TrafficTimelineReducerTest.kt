@@ -38,6 +38,30 @@ class TrafficTimelineReducerTest {
     }
 
     @Test
+    fun `core restart resets timeline and baseline`() {
+        val reducer = TrafficTimelineReducer()
+        reducer.reduce(service(1000, 500, coreStartedAtMillis = 100), 1000)
+        reducer.reduce(service(3000, 1500, coreStartedAtMillis = 100), 2000)
+        val restarted = reducer.reduce(service(5000, 2500, coreStartedAtMillis = 200), 3000)
+
+        assertEquals(1, restarted.samples.size)
+        assertEquals(0, restarted.downloadBytesPerSecond)
+        assertEquals(0, restarted.uploadBytesPerSecond)
+    }
+
+    @Test
+    fun `non-advancing timestamp preserves latest rate without duplicating sample`() {
+        val reducer = TrafficTimelineReducer()
+        reducer.reduce(service(1000, 500), 1000)
+        val second = reducer.reduce(service(3000, 1500), 2000)
+        val duplicate = reducer.reduce(service(3000, 1500), 2000)
+
+        assertEquals(second, duplicate)
+        assertEquals(2, duplicate.samples.size)
+        assertEquals(2000, duplicate.downloadBytesPerSecond)
+    }
+
+    @Test
     fun `timeline is bounded`() {
         val reducer = TrafficTimelineReducer(capacity = 3)
         repeat(5) { index ->
@@ -76,9 +100,10 @@ class TrafficTimelineReducerTest {
         assertEquals(to, interpolateTrafficChartGeometry(from, to, 1f))
     }
 
-    private fun service(download: Long, upload: Long) =
+    private fun service(download: Long, upload: Long, coreStartedAtMillis: Long = 0) =
         ServiceStatusSnapshot(
             state = "ready",
+            coreStartedAtMillis = coreStartedAtMillis,
             downloadTotal = download,
             uploadTotal = upload
         )

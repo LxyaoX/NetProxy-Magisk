@@ -19,12 +19,14 @@ internal class TrafficTimelineReducer(
     private val capacity: Int = 60,
     private val maxGapMillis: Long = 30_000
 ) {
+    private var previousCoreStartedAtMillis = 0L
     private var previousDownload: Long? = null
     private var previousUpload: Long? = null
     private var previousAt = 0L
     private val samples = ArrayDeque<TrafficSample>()
 
     fun reset() {
+        previousCoreStartedAtMillis = 0L
         previousDownload = null
         previousUpload = null
         previousAt = 0L
@@ -37,11 +39,28 @@ internal class TrafficTimelineReducer(
             return TrafficTimelineState()
         }
 
+        val coreStartedAtMillis = service.coreStartedAtMillis
+        if (coreStartedAtMillis > 0 && previousCoreStartedAtMillis > 0 &&
+            coreStartedAtMillis != previousCoreStartedAtMillis
+        ) {
+            // 内核实例切换后清空旧时间线并重建基线，避免跨实例累计值误算速率。
+            reset()
+        }
+
         val sampledAt = fallbackNowMillis
+        val hasBaseline = previousDownload != null && previousUpload != null
         val elapsed = sampledAt - previousAt
+        if (hasBaseline && elapsed <= 0) {
+            val latest = samples.lastOrNull()
+            return TrafficTimelineState(
+                samples = samples.toList(),
+                downloadBytesPerSecond = latest?.downloadBytesPerSecond ?: 0,
+                uploadBytesPerSecond = latest?.uploadBytesPerSecond ?: 0
+            )
+        }
+
         val currentDownload = service.downloadTotal.coerceAtLeast(0)
         val currentUpload = service.uploadTotal.coerceAtLeast(0)
-        val hasBaseline = previousDownload != null && previousUpload != null
         val validDelta = hasBaseline &&
             elapsed in 1..maxGapMillis &&
             currentDownload >= previousDownload!! &&
@@ -57,6 +76,7 @@ internal class TrafficTimelineReducer(
             0
         }
 
+        if (coreStartedAtMillis > 0) previousCoreStartedAtMillis = coreStartedAtMillis
         previousDownload = currentDownload
         previousUpload = currentUpload
         previousAt = sampledAt
