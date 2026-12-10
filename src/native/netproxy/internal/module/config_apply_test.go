@@ -480,7 +480,7 @@ func TestRecoverConfigApplyBeforeAndAfterRename(t *testing.T) {
 }
 
 func TestExplicitStopDiscardsInterruptedRuntimeIntent(t *testing.T) {
-	for _, scenario := range []string{"reload_started", "switch_started", "cleanup_failed", "restore_retry"} {
+	for _, scenario := range []string{"reload_started", "cleanup_failed", "restore_retry"} {
 		t.Run(scenario, func(t *testing.T) {
 			options, destination, _, _ := configApplyOptions(t)
 			options.SingBoxPath = filepath.Join(t.TempDir(), "must-not-launch")
@@ -492,9 +492,6 @@ func TestExplicitStopDiscardsInterruptedRuntimeIntent(t *testing.T) {
 			phase := scenario
 			if scenario == "restore_retry" {
 				phase = "reload_started"
-			}
-			if phase == "switch_started" {
-				transaction.journal.Action = "switch"
 			}
 			if err := transaction.setPhase(phase); err != nil {
 				t.Fatal(err)

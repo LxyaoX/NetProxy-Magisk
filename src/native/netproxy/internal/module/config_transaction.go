@@ -366,7 +366,7 @@ func restoreConfigApply(ctx context.Context, options Options, transaction *confi
 			return ErrForcedTermination
 		}
 	}
-	affectedRuntime := journal.Action == "switch" && journal.Phase != "prepared" || journal.Action == "reload" && journal.Phase == "reload_started" || journal.Phase == "cleanup_failed"
+	affectedRuntime := journal.Action == "reload" && journal.Phase == "reload_started" || journal.Phase == "cleanup_failed"
 	shouldStop := (affectedRuntime || journal.KeepStopped) && configProcessRunning(options.SingBoxPath)
 	if journal.KeepStopped && !shouldStop {
 		state, err := ReadServiceState(options.StateFile)

@@ -315,7 +315,7 @@ func ReloadService(ctx context.Context, options Options) (err error) {
 		return err
 	}
 	if state.ActiveBackend != "" && state.ActiveBackend != configured.Backend {
-		return &inbound.ValidationError{Diagnostics: []inbound.Diagnostic{{Level: "error", Code: "inbound.restart_required", Message: "运行后端与配置不同，请通过入站设置切换或重启服务"}}}
+		return &inbound.ValidationError{Diagnostics: []inbound.Diagnostic{{Level: "error", Code: "inbound.restart_required", Message: "运行后端与配置不同，请重启服务"}}}
 	}
 	logService(options, "INFO", "service.reload", "started", "重新加载 sing-box 配置")
 	prepared, err := Prepare(ctx, options)
@@ -337,17 +337,6 @@ func reloadAppliedConfig(ctx context.Context, options Options) error {
 		return err
 	}
 	return reloadPreparedService(ctx, options, prepared)
-}
-
-func startAppliedConfig(ctx context.Context, options Options) error {
-	prepared, err := Prepare(ctx, options)
-	if err != nil {
-		return err
-	}
-	if err := checkPreparedConfiguration(ctx, options, prepared); err != nil {
-		return err
-	}
-	return startPreparedService(ctx, options, prepared)
 }
 
 func reloadConfigSnapshot(ctx context.Context, options Options, journal configApplyJournal) error {

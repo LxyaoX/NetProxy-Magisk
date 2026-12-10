@@ -28,7 +28,6 @@ var (
 	configReload         = reloadAppliedConfig
 	configRestoreReload  = reloadConfigSnapshot
 	configStop           = StopService
-	configStart          = startAppliedConfig
 	configFindProcess    = service.FindProcess
 	configStartedAt      = serviceStartedAtMillis
 )
@@ -352,7 +351,6 @@ func applyConfigLocked(ctx context.Context, options Options, target, destination
 		return revision, nil
 	}
 	applyRuntime := true
-	switchBackend := false
 	transactionOptions := options
 	var repairedBackend string
 	if moduleTarget {
@@ -380,7 +378,6 @@ func applyConfigLocked(ctx context.Context, options Options, target, destination
 				return "", effectiveErr
 			}
 			applyRuntime = !bytes.Equal(oldEffective, newEffective)
-			switchBackend = previous.Backend != next.Backend
 		} else {
 			// 事务仍备份原目标；候选仅提供已校验结构，不能从损坏模板猜测旧后端。
 			transactionOptions.InboundConfig = candidatePath
@@ -389,17 +386,6 @@ func applyConfigLocked(ctx context.Context, options Options, target, destination
 				if err != nil {
 					return "", err
 				}
-				switchBackend = repairedBackend != next.Backend
-			}
-		}
-		if previousErr == nil && configProcessRunning(options.SingBoxPath) {
-			state, stateErr := ReadServiceState(options.StateFile)
-			if stateErr != nil {
-				return "", stateErr
-			}
-			if state.ActiveBackend != "" {
-				switchBackend = state.ActiveBackend != next.Backend
-				applyRuntime = applyRuntime || switchBackend
 			}
 		}
 	}
@@ -415,19 +401,8 @@ func applyConfigLocked(ctx context.Context, options Options, target, destination
 	if !applyRuntime {
 		transaction.journal.Action = "none"
 	}
-	if switchBackend && transaction.journal.WasRunning {
-		transaction.journal.Action = "switch"
-	}
 	if err := transaction.writeJournal(); err != nil {
 		return "", errors.Join(err, transaction.rollback())
-	}
-	if transaction.journal.Action == "switch" {
-		if err := transaction.setPhase("switch_started"); err != nil {
-			return "", errors.Join(err, transaction.rollback())
-		}
-		if err := configStop(ctx, options); err != nil {
-			return "", rollbackConfigApply(options, transaction, err)
-		}
 	}
 	if err := os.Rename(candidatePath, destination); err != nil {
 		return "", rollbackConfigApply(options, transaction, err)
@@ -444,10 +419,6 @@ func applyConfigLocked(ctx context.Context, options Options, target, destination
 		}
 		return revision, nil
 	}
-	apply := configReload
-	if transaction.journal.Action == "switch" {
-		apply = configStart
-	}
 	reload := func(applyContext context.Context, applyOptions Options) error {
 		if transaction.journal.Action == "mode" {
 			transaction.journal.Action = "reload"
@@ -458,7 +429,7 @@ func applyConfigLocked(ctx context.Context, options Options, target, destination
 		if err := transaction.setPhase("reload_started"); err != nil {
 			return err
 		}
-		return apply(applyContext, applyOptions)
+		return configReload(applyContext, applyOptions)
 	}
 	var applyErr error
 	if moduleTarget {

@@ -22,12 +22,11 @@ func inboundApplyFixture(t *testing.T, running bool) (Options, []byte, map[strin
 	t.Helper()
 	options, destination, _, runtimeContent := configApplyOptions(t)
 	isolateConfigApplyHooks(t, running)
-	oldStop, oldStart := configStop, configStart
-	t.Cleanup(func() { configStop, configStart = oldStop, oldStart })
+	oldStop := configStop
+	t.Cleanup(func() { configStop = oldStop })
 	alive := running
 	configProcessRunning = func(string) bool { return alive }
 	configStop = func(context.Context, Options) error { t.Fatal("意外调用 configStop"); return nil }
-	configStart = func(context.Context, Options) error { t.Fatal("意外调用 configStart"); return nil }
 	configReload = func(context.Context, Options) error { t.Fatal("意外调用 configReload"); return nil }
 	configRestoreReload = func(context.Context, Options, configApplyJournal) error {
 		t.Fatal("意外调用 configRestoreReload")

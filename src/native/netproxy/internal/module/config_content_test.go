@@ -166,10 +166,6 @@ func TestApplyConfigContentRepairUsesConfirmedRunningBackend(t *testing.T) {
 		*alive = true
 		return nil
 	}
-	configStart = func(ctx context.Context, locked Options) error {
-		events = append(events, "start")
-		return apply(ctx, locked)
-	}
 	configReload = func(ctx context.Context, locked Options) error {
 		events = append(events, "reload")
 		return apply(ctx, locked)
@@ -178,7 +174,7 @@ func TestApplyConfigContentRepairUsesConfirmedRunningBackend(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(events, []string{"reload"}) || !*alive {
-		t.Fatal("同后端修复走了切换路径", events)
+		t.Fatal("修复运行中的入站配置未走重载路径", events)
 	}
 	assertInboundJournalAbsent(t, options)
 }
