@@ -571,8 +571,6 @@
     <string name="inbound_root_default">Padrão</string>
     <string name="inbound_root_include">Interceptar</string>
     <string name="inbound_root_exclude">Ignorar</string>
-    <string name="inbound_switch_title">Trocar o backend de entrada?</string>
-    <string name="inbound_switch_warning">O serviço será reiniciado e as conexões serão desconectadas brevemente.</string>
     <string name="inbound_reload">Recarregar configurações</string>
     <string name="inbound_applying">Aplicando a configuração de entrada</string>
     <string name="inbound_draft">Alterações não confirmadas</string>
@@ -588,8 +586,7 @@
     <string name="inbound_conflict">A configuração foi alterada. Recarregue as configurações antes de salvar novamente.</string>
     <string name="inbound_apply_unconfirmed">A entrada salva não foi confirmada pelo serviço em execução. Recarregue as configurações para verificar seu estado.</string>
     <string name="inbound_duration_hint">Duração como 5m, ou um número de segundos</string>
-    <string name="inbound_apply_backend">Aplicar backend selecionado</string>
-    <string name="inbound_restart_required">O backend salvo difere do serviço em execução. Aplique-o nas Configurações de entrada ou reinicie o serviço; recarregar não troca de backend.</string>
+    <string name="inbound_restart_required">O backend de entrada em execução difere da configuração salva. Reinicie o serviço.</string>
     <string name="routing_rules">Regras de roteamento</string>
     <string name="routing_rules_summary">Escolha quais destinos usam proxy, direto ou bloqueio</string>
     <string name="routing_proxy">Proxy</string>

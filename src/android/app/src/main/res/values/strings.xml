@@ -571,8 +571,6 @@
     <string name="inbound_root_default">Default</string>
     <string name="inbound_root_include">Intercept</string>
     <string name="inbound_root_exclude">Bypass</string>
-    <string name="inbound_switch_title">Switch inbound backend?</string>
-    <string name="inbound_switch_warning">The service will restart and connections will briefly disconnect.</string>
     <string name="inbound_reload">Reload settings</string>
     <string name="inbound_applying">Applying inbound configuration</string>
     <string name="inbound_draft">Unconfirmed changes</string>
@@ -588,8 +586,7 @@
     <string name="inbound_conflict">The configuration changed. Reload settings before saving again.</string>
     <string name="inbound_apply_unconfirmed">The saved inbound has not been confirmed by the running service. Reload settings to check its state.</string>
     <string name="inbound_duration_hint">Duration such as 5m, or a number of seconds</string>
-    <string name="inbound_apply_backend">Apply selected backend</string>
-    <string name="inbound_restart_required">The saved backend differs from the running service. Apply it in Inbound settings or restart the service; reloading cannot switch backends.</string>
+    <string name="inbound_restart_required">The running inbound backend differs from the saved configuration. Please restart the service.</string>
     <string name="routing_rules">Routing rules</string>
     <string name="routing_rules_summary">Choose which destinations use proxy, direct or block</string>
     <string name="routing_proxy">Proxy</string>

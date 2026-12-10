@@ -571,8 +571,6 @@
     <string name="inbound_root_default">По умолчанию</string>
     <string name="inbound_root_include">Перехватывать</string>
     <string name="inbound_root_exclude">Обходить</string>
-    <string name="inbound_switch_title">Сменить тип подключения?</string>
-    <string name="inbound_switch_warning">Служба перезапустится, соединения временно прервутся.</string>
     <string name="inbound_reload">Загрузить настройки заново</string>
     <string name="inbound_applying">Применение настроек входящего подключения</string>
     <string name="inbound_draft">Неподтверждённые изменения</string>
@@ -588,8 +586,7 @@
     <string name="inbound_conflict">Конфигурация изменена. Загрузите настройки заново перед сохранением.</string>
     <string name="inbound_apply_unconfirmed">Служба ещё не подтвердила сохранённое подключение. Загрузите настройки заново и проверьте состояние.</string>
     <string name="inbound_duration_hint">Длительность, например 5m, или число секунд</string>
-    <string name="inbound_apply_backend">Применить выбранный тип</string>
-    <string name="inbound_restart_required">Сохранённый тип отличается от работающей службы. Примените его в настройках входящих подключений или перезапустите службу; перезагрузка конфигурации не переключает тип.</string>
+    <string name="inbound_restart_required">Работающий тип входящих подключений отличается от сохранённой конфигурации. Перезапустите службу.</string>
     <string name="routing_rules">Правила маршрутизации</string>
     <string name="routing_rules_summary">Выбор целей для прокси, прямого подключения или блокировки</string>
     <string name="routing_proxy">Прокси</string>
