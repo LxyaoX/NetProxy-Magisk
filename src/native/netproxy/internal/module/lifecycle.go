@@ -556,6 +556,10 @@ func serviceStartedAtMillis(ctx context.Context, options Options) (int64, error)
 		return 0, err
 	}
 	defer client.Close()
+	return clientStartedAtMillis(ctx, client)
+}
+
+func clientStartedAtMillis(ctx context.Context, client *serviceapi.Client) (int64, error) {
 	requestContext, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	startedAt, err := client.Ready(requestContext)
@@ -571,6 +575,10 @@ func serviceStartedAtMillis(ctx context.Context, options Options) (int64, error)
 func waitForServiceReady(ctx context.Context, options Options, pid int, timeout time.Duration, previousStartedAtMillis int64) (int64, error) {
 	probe, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
+	client, clientErr := serviceapi.New(options.ServiceAddress, options.ServiceSecret)
+	if client != nil {
+		defer client.Close()
+	}
 	ticker := time.NewTicker(200 * time.Millisecond)
 	defer ticker.Stop()
 	var lastError error
@@ -578,7 +586,11 @@ func waitForServiceReady(ctx context.Context, options Options, pid int, timeout 
 		if !serviceProcessAlive(pid) {
 			return 0, &lifecycleFailure{"service.core_exit", "sing-box 进程在就绪前退出", lastError}
 		}
-		if startedAt, err := serviceStartedAtMillis(probe, options); err == nil {
+		startedAt, err := int64(0), clientErr
+		if err == nil {
+			startedAt, err = clientStartedAtMillis(probe, client)
+		}
+		if err == nil {
 			if previousStartedAtMillis == 0 || startedAt != previousStartedAtMillis {
 				return startedAt, nil
 			}

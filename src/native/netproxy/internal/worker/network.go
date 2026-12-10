@@ -42,6 +42,18 @@ func (state *repeatedNetworkError) record(logger *log.Logger, message string, er
 	}
 }
 
+func (state *repeatedNetworkError) recordWaiting(logger *log.Logger) {
+	const key = "waiting"
+	if state.key != key {
+		state.key = key
+		state.count = 0
+	}
+	state.count++
+	if state.count == 1 || state.count%networkErrorRepeatEvery == 0 {
+		logWorker(logger, "INFO", "network.read", "waiting", "网络尚未就绪：等待 Android 默认路由 (连续 %d 次)", state.count)
+	}
+}
+
 func (state *repeatedNetworkError) recovered(logger *log.Logger) {
 	if state.count > 1 {
 		logWorker(logger, "INFO", "network.read", "recovered", "Android 网络状态读取已恢复，期间抑制 %d 条重复错误", state.count-1)
@@ -240,7 +252,7 @@ func readAndEvaluateNetworkState(
 
 func logNetworkReadFailure(logger *log.Logger, repeated *repeatedNetworkError, message string, err error) {
 	if errors.Is(err, ErrNetworkUnavailable) {
-		logWorker(logger, "INFO", "network.read", "waiting", "网络尚未就绪：等待 Android 默认路由")
+		repeated.recordWaiting(logger)
 		return
 	}
 	repeated.record(logger, message, err)

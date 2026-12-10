@@ -323,3 +323,20 @@ func channelNetworkEventSource(events <-chan struct{}) NetworkEventSource {
 		}
 	}
 }
+
+func TestRepeatedNetworkUnavailableLogSuppressed(t *testing.T) {
+	var output bytes.Buffer
+	logger := log.New(&output, "", 0)
+	var state repeatedNetworkError
+	for range networkErrorRepeatEvery + 1 {
+		logNetworkReadFailure(logger, &state, "确认 Android 网络状态失败", ErrNetworkUnavailable)
+	}
+	state.recovered(logger)
+	content := output.String()
+	if count := strings.Count(content, "网络尚未就绪"); count != 2 {
+		t.Fatalf("连续无网等待日志未抑制，记录了 %d 次: %s", count, content)
+	}
+	if !strings.Contains(content, "已恢复") {
+		t.Fatalf("网络恢复日志缺失: %s", content)
+	}
+}
