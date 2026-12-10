@@ -1,6 +1,7 @@
 package serviceapi
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/binary"
@@ -157,6 +158,7 @@ func New(address string, secret string) (*Client, error) {
 		transport = &http.Transport{}
 	}
 	transport.Proxy = nil
+	transport.MaxIdleConnsPerHost = 8
 	return &Client{
 		baseURL: strings.TrimRight(serverURL.String(), "/"),
 		secret:  secret,
@@ -414,12 +416,13 @@ func (c *Client) readResponse(ctx context.Context, method string, payload []byte
 		return err
 	}
 
+	reader := bufio.NewReader(response.Body)
 	receivedData := false
 	for {
 		if err = ctx.Err(); err != nil {
 			return err
 		}
-		content, trailer, readErr := readFrame(response.Body)
+		content, trailer, readErr := readFrame(reader)
 		if err = ctx.Err(); err != nil {
 			return err
 		}

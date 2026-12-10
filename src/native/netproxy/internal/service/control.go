@@ -1,9 +1,11 @@
 package service
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -425,26 +427,34 @@ func processCPUTicks(pid int) uint64 {
 }
 
 func systemCPUTicks() (uint64, int) {
-	content, err := os.ReadFile("/proc/stat")
+	file, err := os.Open("/proc/stat")
 	if err != nil {
 		return 0, 1
 	}
+	defer file.Close()
+	return parseSystemCPUTicks(file)
+}
+
+func parseSystemCPUTicks(reader io.Reader) (uint64, int) {
 	var total uint64
 	cpuCount := 0
-	for line := range strings.SplitSeq(string(content), "\n") {
-		fields := strings.Fields(line)
-		if len(fields) == 0 || fields[0] == "cpu" {
-			if len(fields) > 1 {
-				for _, value := range fields[1:] {
-					part, parseErr := strconv.ParseUint(value, 10, 64)
-					if parseErr == nil {
-						total += part
-					}
+	scanner := bufio.NewScanner(reader)
+	for scanner.Scan() {
+		line := scanner.Text()
+		if !strings.HasPrefix(line, "cpu") {
+			// /proc/stat 的 cpu 与 cpuN 固定位于顶部，遇到 intr 等长行即可提前结束扫描。
+			break
+		}
+		key, rest, _ := strings.Cut(line, " ")
+		if key == "cpu" {
+			for value := range strings.FieldsSeq(rest) {
+				if part, err := strconv.ParseUint(value, 10, 64); err == nil {
+					total += part
 				}
 			}
 			continue
 		}
-		if after, ok := strings.CutPrefix(fields[0], "cpu"); ok {
+		if after, ok := strings.CutPrefix(key, "cpu"); ok {
 			if _, err := strconv.Atoi(after); err == nil {
 				cpuCount++
 			}

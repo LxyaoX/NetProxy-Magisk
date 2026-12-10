@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -341,5 +342,23 @@ func TestCloseAllConnectionsUnavailable(t *testing.T) {
 	}
 	if err := CloseAllConnections(context.Background(), options); err == nil {
 		t.Fatal("expected close-all to fail when Service API is unavailable")
+	}
+}
+
+func TestParseSystemCPUTicks(t *testing.T) {
+	stat := strings.Join([]string{
+		"cpu  10 20 30 40 5 1 2 0 0 0",
+		"cpu0 5 10 15 20 2 1 1 0 0 0",
+		"cpu1 5 10 15 20 3 0 1 0 0 0",
+		"intr " + strings.Repeat("12345 ", 16000),
+		"ctxt 99999",
+	}, "\n")
+	total, count := parseSystemCPUTicks(strings.NewReader(stat))
+	if total != 108 || count != 2 {
+		t.Fatalf("CPU 采样解析不正确: total=%d count=%d", total, count)
+	}
+	emptyTotal, emptyCount := parseSystemCPUTicks(strings.NewReader(""))
+	if emptyTotal != 0 || emptyCount != 1 {
+		t.Fatalf("空 /proc/stat 回退不正确: total=%d count=%d", emptyTotal, emptyCount)
 	}
 }
