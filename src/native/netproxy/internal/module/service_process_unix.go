@@ -12,8 +12,34 @@ import (
 	"syscall"
 )
 
+const minServiceNofileLimit uint64 = 65536
+
 func detachServiceCommand(command *exec.Cmd) {
 	command.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+}
+
+// ensureServiceNofileLimit 在启动核心前尽量抬高 RLIMIT_NOFILE，避免高并发代理连接耗尽 FD。
+func ensureServiceNofileLimit() {
+	var limit syscall.Rlimit
+	if err := syscall.Getrlimit(syscall.RLIMIT_NOFILE, &limit); err != nil {
+		return
+	}
+	if limit.Cur >= minServiceNofileLimit {
+		return
+	}
+	// root 下同时提升硬上限；非特权环境回退到当前硬上限。
+	target := limit
+	if target.Max < minServiceNofileLimit {
+		target.Max = minServiceNofileLimit
+	}
+	target.Cur = minServiceNofileLimit
+	if syscall.Setrlimit(syscall.RLIMIT_NOFILE, &target) == nil {
+		return
+	}
+	if limit.Cur < limit.Max {
+		limit.Cur = min(limit.Max, minServiceNofileLimit)
+		_ = syscall.Setrlimit(syscall.RLIMIT_NOFILE, &limit)
+	}
 }
 
 func signalServiceReload(pid int) error {

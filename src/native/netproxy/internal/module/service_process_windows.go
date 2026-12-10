@@ -9,6 +9,8 @@ import (
 
 func detachServiceCommand(_ *exec.Cmd) {}
 
+func ensureServiceNofileLimit() {}
+
 func signalServiceReload(pid int) error {
 	process, err := os.FindProcess(pid)
 	if err != nil {

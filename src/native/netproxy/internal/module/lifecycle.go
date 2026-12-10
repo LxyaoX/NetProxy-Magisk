@@ -208,6 +208,7 @@ func startPreparedService(ctx context.Context, options Options, prepared Prepare
 			_ = options.Telemetry.RecordStart(time.Now(), time.Since(attemptedAt), stage, err == nil)
 		}
 	}()
+	ensureServiceNofileLimit()
 	if err := command.Start(); err != nil {
 		_ = logFile.Close()
 		return failServiceStart(options, 0, 0, "service.launch_failed", "sing-box 进程启动失败", err)
@@ -220,6 +221,9 @@ func startPreparedService(ctx context.Context, options Options, prepared Prepare
 		_ = logFile.Close()
 		cause := &lifecycleFailure{"service.cgroup_failed", "sing-box 无法加入 root cgroup: " + err.Error(), err}
 		return failServiceStart(options, pid, 0, cause.code, "", checkpoint.failure(logFile.Name(), cause))
+	}
+	if err := ensureSingBoxOOMScoreAdj(pid); err != nil {
+		logService(options, "WARN", "service.oom", "failed", "无法调整 sing-box oom_score_adj: %v", err)
 	}
 	_ = logFile.Close()
 	startedAt := time.Now().Unix()
