@@ -260,7 +260,10 @@ func Append(path string, content []byte) error {
 	if len(content) == 0 {
 		return nil
 	}
-	if err := Prepare(path); err != nil {
+	if strings.TrimSpace(path) == "" {
+		return errors.New("日志路径不能为空")
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
 	lock, err := acquire(path + ".lock")
@@ -330,6 +333,7 @@ func TailLines(path string, lines int) ([]byte, error) {
 		return nil, nil
 	}
 	remaining := MaxReadBytes
+	seenLines := 0
 	parts := make([][]byte, 0, BackupCount+1)
 	found := false
 	for index := 0; index <= BackupCount && remaining > 0; index++ {
@@ -353,9 +357,10 @@ func TailLines(path string, lines int) ([]byte, error) {
 			}
 		}
 		remaining -= int64(len(content))
+		seenLines += bytes.Count(content, []byte{'\n'})
 		parts = append(parts, content)
-		if truncated {
-			// 当前文件已被窗口截断，继续拼接更旧的轮转备份会造成时间线断层。
+		if truncated || seenLines >= lines+1 {
+			// 当前窗口已截断或已凑够目标行数，无需继续读取更旧的轮转备份。
 			break
 		}
 	}
