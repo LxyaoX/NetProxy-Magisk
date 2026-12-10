@@ -92,6 +92,7 @@ type coreFeed struct {
 	messages       chan coreEvent
 	cancel         context.CancelFunc
 	done           chan struct{}
+	streams        int
 	identity       int64
 	generation     uint64
 	saved          moduleapp.ServiceState
@@ -118,7 +119,7 @@ func (f *coreFeed) stopStream() {
 	if f.cancel != nil {
 		f.cancel()
 		<-f.done
-		f.cancel, f.done = nil, nil
+		f.cancel, f.done, f.streams = nil, nil, 0
 	}
 }
 
@@ -157,7 +158,8 @@ func (f *coreFeed) unavailable(message string) {
 }
 
 func (f *coreFeed) sync() bool {
-	if f.h.interests()&(topicStatus|topicGroups) == 0 {
+	needed := f.h.interests() & (topicStatus | topicGroups)
+	if needed == 0 {
 		if f.cancel != nil || f.identity != 0 {
 			f.reset(f.saved)
 		}
@@ -184,6 +186,9 @@ func (f *coreFeed) sync() bool {
 		if changed && next == 0 {
 			f.unavailable("核心未运行")
 		}
+		if next > 0 && f.cancel != nil && f.streams != needed {
+			f.resubscribe(needed)
+		}
 		return changed
 	}
 	client, err := serviceapi.New(f.h.server.options.ServiceAddress, f.h.server.options.ServiceSecret)
@@ -199,20 +204,45 @@ func (f *coreFeed) sync() bool {
 	}
 	// Ready 也是异步读取：建立流前再次核对状态文件，拒绝校准期间的替换。
 	current, err := f.h.readNative()
-	if err != nil || current != state || f.h.ctx.Err() != nil {
+	needed = f.h.interests() & (topicStatus | topicGroups)
+	if err != nil || current != state || f.h.ctx.Err() != nil || needed == 0 {
 		client.Close()
 		return changed
 	}
 	f.reset(state)
 	f.identity = next
-	f.unavailable("核心控制接口正在校准")
-	f.start(client)
+	if needed&topicStatus != 0 {
+		f.unavailable("核心控制接口正在校准")
+	}
+	f.start(client, needed)
 	return true
 }
 
-func (f *coreFeed) start(client *serviceapi.Client) {
+func (f *coreFeed) resubscribe(needed int) {
+	client, err := serviceapi.New(f.h.server.options.ServiceAddress, f.h.server.options.ServiceSecret)
+	if err != nil {
+		return
+	}
+	f.stopStream()
+	f.generation++
+	if needed&topicGroups == 0 {
+		f.clearGroupWindow()
+		f.groups, f.groupsReady = nil, false
+	}
+	f.h.mu.Lock()
+	if needed&topicGroups == 0 {
+		delete(f.h.latest, "groups")
+	}
+	if needed&topicStatus == 0 {
+		delete(f.h.latest, "traffic")
+	}
+	f.h.mu.Unlock()
+	f.start(client, needed)
+}
+
+func (f *coreFeed) start(client *serviceapi.Client, topics int) {
 	ctx, cancel := context.WithCancel(f.h.ctx)
-	f.cancel, f.done = cancel, make(chan struct{})
+	f.cancel, f.done, f.streams = cancel, make(chan struct{}), topics
 	generation, done := f.generation, f.done
 	go func() {
 		defer close(done)
@@ -236,21 +266,25 @@ func (f *coreFeed) start(client *serviceapi.Client) {
 			}
 		}
 		var tasks sync.WaitGroup
-		tasks.Go(func() {
-			finish(client.SubscribeStatus(ctx, time.Second, func(value serviceapi.Status) error {
-				return send(coreEvent{status: &value})
-			}))
-		})
-		tasks.Go(func() {
-			finish(client.SubscribeGroups(ctx, func(value []serviceapi.Group) error {
-				return send(coreEvent{groups: &value})
-			}))
-		})
-		tasks.Go(func() {
-			finish(client.SubscribeClashMode(ctx, func(value string) error {
-				return send(coreEvent{mode: &value})
-			}))
-		})
+		if topics&topicStatus != 0 {
+			tasks.Go(func() {
+				finish(client.SubscribeStatus(ctx, time.Second, func(value serviceapi.Status) error {
+					return send(coreEvent{status: &value})
+				}))
+			})
+			tasks.Go(func() {
+				finish(client.SubscribeClashMode(ctx, func(value string) error {
+					return send(coreEvent{mode: &value})
+				}))
+			})
+		}
+		if topics&topicGroups != 0 {
+			tasks.Go(func() {
+				finish(client.SubscribeGroups(ctx, func(value []serviceapi.Group) error {
+					return send(coreEvent{groups: &value})
+				}))
+			})
+		}
 		tasks.Wait()
 	}()
 }

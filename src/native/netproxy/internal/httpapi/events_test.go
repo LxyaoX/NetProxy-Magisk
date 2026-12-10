@@ -408,7 +408,7 @@ func TestCoreFeedCancellationUnblocksFullQueueAndAllStreams(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.start(client)
+	f.start(client, topicStatus|topicGroups)
 	for range 3 {
 		select {
 		case <-started:
@@ -786,5 +786,62 @@ func TestFileEventBatchHasFixedRefreshDeadline(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("持续事件无限推迟了刷新")
+	}
+}
+
+func TestCoreFeedStartsOnlySubscribedStreams(t *testing.T) {
+	requests := make(chan string, 4)
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		requests <- r.URL.Path
+		w.Header().Set("Content-Type", "application/grpc-web+proto")
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+	}))
+	defer api.Close()
+
+	f := newCoreFeed(testHub(t))
+	defer f.close()
+	client, err := serviceapi.New(api.URL, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.start(client, topicGroups)
+	select {
+	case got := <-requests:
+		if got != "/daemon.StartedService/SubscribeGroups" {
+			t.Fatalf("仅订阅 groups 时开启了非预期流: %s", got)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("未收到 groups 流请求")
+	}
+	select {
+	case extra := <-requests:
+		t.Fatalf("仅订阅 groups 时多开启了核心流: %s", extra)
+	case <-time.After(50 * time.Millisecond):
+	}
+	f.stopStream()
+
+	client2, err := serviceapi.New(api.URL, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.start(client2, topicStatus)
+	seen := make(map[string]bool)
+	for range 2 {
+		select {
+		case got := <-requests:
+			seen[got] = true
+		case <-time.After(3 * time.Second):
+			t.Fatal("未收到 status/mode 流请求")
+		}
+	}
+	if !seen["/daemon.StartedService/SubscribeStatus"] || !seen["/daemon.StartedService/SubscribeClashMode"] {
+		t.Fatalf("仅订阅 status 时开启的流不匹配: %#v", seen)
+	}
+	select {
+	case extra := <-requests:
+		t.Fatalf("仅订阅 status 时多开启了核心流: %s", extra)
+	case <-time.After(50 * time.Millisecond):
 	}
 }
