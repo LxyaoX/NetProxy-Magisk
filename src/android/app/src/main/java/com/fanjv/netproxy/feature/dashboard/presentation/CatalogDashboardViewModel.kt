@@ -80,6 +80,8 @@ internal class CatalogDashboardViewModel(
     private val controlMutex = Mutex()
     private val snapshotReducer = DashboardSnapshotReducer(totalMemoryBytes)
     private val trafficReducer = TrafficTimelineReducer()
+    private var cachedLocalAddress: String = "--"
+    private var localAddressCheckedAt: Long = 0L
 
     fun setAvailability(availability: ModuleAvailability?) {
         val previous = _state.value
@@ -177,7 +179,16 @@ internal class CatalogDashboardViewModel(
 
     private suspend fun readSnapshot(requestRevision: Long, event: ServiceStatusSnapshot? = null) {
         runCatching { event ?: repository.status() }.onSuccess { service ->
-            val localAddress = withContext(Dispatchers.IO) { localAddress() }
+            val nowMillis = System.currentTimeMillis()
+            // 实时流量帧每秒到达一次；本机 IP 仅在显式刷新或超过 TTL 时重新遍历网卡。
+            val localAddress = if (event == null || localAddressCheckedAt == 0L || nowMillis - localAddressCheckedAt >= LOCAL_ADDRESS_TTL_MILLIS) {
+                withContext(Dispatchers.IO) { localAddress() }.also {
+                    cachedLocalAddress = it
+                    localAddressCheckedAt = nowMillis
+                }
+            } else {
+                cachedLocalAddress
+            }
             currentCoroutineContext().ensureActive()
             if (!shouldApplyDashboardSnapshot(
                     requestRevision = requestRevision,
@@ -185,8 +196,6 @@ internal class CatalogDashboardViewModel(
                     operation = _state.value.operation
                 )
             ) return@onSuccess
-
-            val nowMillis = System.currentTimeMillis()
             val timeline = if (service.state == "ready") {
                 trafficReducer.reduce(service, nowMillis)
             } else {
@@ -267,14 +276,25 @@ internal class CatalogDashboardViewModel(
     }
 
     private fun localAddress(): String = runCatching {
-        NetworkInterface.getNetworkInterfaces().toList()
-            .asSequence()
-            .filter { it.isUp && !it.isLoopback }
-            .flatMap { it.inetAddresses.toList().asSequence() }
-            .firstOrNull { !it.isLoopbackAddress && it.hostAddress?.contains(':') == false }
-            ?.hostAddress
-            ?: "--"
+        val interfaces = NetworkInterface.getNetworkInterfaces() ?: return@runCatching "--"
+        while (interfaces.hasMoreElements()) {
+            val network = interfaces.nextElement()
+            if (!network.isUp || network.isLoopback) continue
+            val addresses = network.inetAddresses
+            while (addresses.hasMoreElements()) {
+                val address = addresses.nextElement()
+                val host = address.hostAddress
+                if (!address.isLoopbackAddress && host != null && !host.contains(':')) {
+                    return@runCatching host
+                }
+            }
+        }
+        "--"
     }.getOrDefault("--")
+
+    private companion object {
+        const val LOCAL_ADDRESS_TTL_MILLIS = 10_000L
+    }
 }
 
 /** 刷新、模式和启停共享代次，控制操作期间不接受任何服务快照。 */
