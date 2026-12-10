@@ -1,7 +1,6 @@
 package serviceapi
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/binary"
@@ -416,13 +415,13 @@ func (c *Client) readResponse(ctx context.Context, method string, payload []byte
 		return err
 	}
 
-	reader := bufio.NewReader(response.Body)
 	receivedData := false
 	for {
 		if err = ctx.Err(); err != nil {
 			return err
 		}
-		content, trailer, readErr := readFrame(reader)
+		// 保持逐帧无预读读取，避免在 consumer 返回前提前消费后续流帧破坏背压。
+		content, trailer, readErr := readFrame(response.Body)
 		if err = ctx.Err(); err != nil {
 			return err
 		}
