@@ -129,7 +129,6 @@ su -c '/data/adb/modules/netproxy/netproxyctl config read module/auto_start'
 su -c '/data/adb/modules/netproxy/netproxyctl config read inbound'
 su -c '/data/adb/modules/netproxy/netproxyctl config read inbound/backend'
 su -c '/data/adb/modules/netproxy/netproxyctl config read inbound/ebpf'
-su -c '/data/adb/modules/netproxy/netproxyctl config read inbound/ebpf'
 su -c '/data/adb/modules/netproxy/netproxyctl config read singbox/dns'
 su -c '/data/adb/modules/netproxy/netproxyctl config read singbox/config.json'
 su -c '/data/adb/modules/netproxy/netproxyctl config check'
@@ -152,7 +151,7 @@ su -c '/data/adb/modules/netproxy/netproxyctl logs export /sdcard/Download/netpr
 
 受管入站使用 `inbound` 完整目标与 `inbound/backend`、`inbound/root_policy`、`inbound/app`、`inbound/ebpf` 分区；分区保留对应顶层字段，例如 `{"backend":"ebpf"}`，不能用 `{}` 删除。Root 策略可用 `{"root_policy":"default"}`、`include`（接管）或 `exclude`（绕过），独立于应用名单。它们共用同一磁盘文件，没有 `config ebpf` 目标。包含实际入站的只读生效配置为 `runtime/config.json`。
 
-`config list` 的六个入站目标属于 `category: "inbound"`。运行时准备结果使用 `inbound` 路径字段与 `backend`。切换强杀时中止并保留 journal，需要设备重启后再恢复，不做兜底清理。
+`config list` 的五个入站目标属于 `category: "inbound"`。运行时准备结果使用 `inbound` 路径字段与 `backend`。重载强杀时中止并保留 journal，需要设备重启后再恢复，不做兜底清理。
 
 `config read` 返回 `content` 和 `revision`。编辑期间需要防止覆盖并发修改时，在目标前传入读到的版本：
 

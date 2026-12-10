@@ -12,7 +12,7 @@ NetProxy 是面向 Android Root 设备的 sing-box 透明代理模块。它提�
 - Magisk、KernelSU 或 APatch
 - 满足所选入站要求的内核与网络能力
 
-全新安装默认使用 eBPF 接管本机流量。eBPF 的要求因数据平面而异，可通过 [eBPF 能力探测](/config/ebpf#能力探测)检查。各入站的要求与切换行为见[入站配置](/config/inbound)。
+全新安装默认使用 eBPF 接管本机流量。eBPF 的要求因数据平面而异，可通过 [eBPF 能力探测](/config/ebpf#能力探测)检查。入站参数与配置方式见[入站配置](/config/inbound)。
 
 ## 能做什么
 
@@ -40,7 +40,7 @@ NetProxy 是面向 Android Root 设备的 sing-box 透明代理模块。它提�
 
 1. 阅读[安装与升级](/guide/installation)。
 2. 按[快速开始](/guide/quick-start)完成第一次导入和启动。
-3. 需要切换入站、应用筛选或热点接管时阅读[透明代理与分应用策略](/guide/transparent-proxy)。
+3. 需要调整入站参数、应用筛选或热点接管时阅读[透明代理与分应用策略](/guide/transparent-proxy)。
 4. 遇到问题时按[常见问题与诊断](/guide/faq)收集信息。
 
 模块设置、入站参数和配置文件布局见[配置参考](/config/module)。

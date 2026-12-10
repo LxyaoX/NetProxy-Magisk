@@ -140,7 +140,7 @@ configured_backend 是保存的入站；active_backend 仅在 ready 且 PID/API 
   ebpf status shared                  检查共享网络数据路径
   ebpf status all --raw               输出原始诊断信息
 
-只诊断 eBPF 能力，不代表实际 active_backend；TUN 通过配置检查、实际启动与日志确认。
+只诊断 eBPF 能力，不代表实际运行中的 active_backend。
 `,
   },
   config: {
@@ -164,7 +164,7 @@ configured_backend 是保存的入站；active_backend 仅在 ready 且 PID/API 
   核心分区保留顶层字段，例如 {"dns":{...}}；{} 删除该分区。
   只读运行时：runtime/config.json
   apply/validate 在目标前加 --revision <读取值>，避免覆盖并发修改。
-  切换强杀或清理未确认时中止并保留 journal，需要设备重启后再恢复。
+  重载强杀或清理未确认时中止并保留 journal，需要设备重启后再恢复。
 `,
   },
   logs: {
