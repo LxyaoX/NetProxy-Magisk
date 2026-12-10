@@ -54,25 +54,29 @@ func isProcessRunning(binary string) bool {
 	if binary == "" {
 		return false
 	}
-	entries, err := os.ReadDir("/proc")
+	dir, err := os.Open("/proc")
 	if err != nil {
 		return false
 	}
-	for _, entry := range entries {
-		if !entry.IsDir() {
+	defer dir.Close()
+	names, err := dir.Readdirnames(-1)
+	if err != nil {
+		return false
+	}
+	for _, name := range names {
+		if !allDigits(name) {
 			continue
 		}
-		pid := entry.Name()
-		if !allDigits(pid) {
-			continue
-		}
-		content, err := os.ReadFile("/proc/" + pid + "/cmdline")
+		content, err := os.ReadFile("/proc/" + name + "/cmdline")
 		if err != nil {
 			continue
 		}
 		argv0, _, _ := bytes.Cut(content, []byte{0})
 		if len(argv0) > 0 && string(argv0) == binary {
-			return true
+			pid, err := strconv.Atoi(name)
+			if err == nil && isProcessRunningPID(pid) {
+				return true
+			}
 		}
 	}
 	return false

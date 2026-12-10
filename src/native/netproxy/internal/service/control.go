@@ -344,25 +344,25 @@ func readWorkerStatus(ctx context.Context, options Options) (worker.Status, erro
 	return worker.ReadStatus(ctx, workerOptions)
 }
 
-// FindProcess 返回与指定可执行文件匹配的进程；statePID 可减少 /proc 扫描。
+// FindProcess 返回与指定可执行文件匹配的存活进程；statePID 可避免 /proc 扫描。
 func FindProcess(executable string, statePID int) int {
 	selfPID := os.Getpid()
-	if statePID > 0 && statePID != selfPID && processExists(statePID) && (executable == "" || processMatches(statePID, executable)) {
+	if statePID > 0 && statePID != selfPID && ProcessAlive(statePID) && (executable == "" || processMatches(statePID, executable)) {
 		return statePID
 	}
 	if executable == "" {
 		return 0
 	}
-	entries, err := os.ReadDir("/proc")
+	names, err := readProcNames()
 	if err != nil {
 		return 0
 	}
-	for _, entry := range entries {
-		pid, err := strconv.Atoi(entry.Name())
+	for _, name := range names {
+		pid, err := strconv.Atoi(name)
 		if err != nil || pid <= 0 || pid == selfPID {
 			continue
 		}
-		if processMatches(pid, executable) {
+		if processMatches(pid, executable) && ProcessAlive(pid) {
 			return pid
 		}
 	}
@@ -374,9 +374,34 @@ func ProcessRunning(executable string) bool {
 	return FindProcess(executable, 0) > 0
 }
 
-func processExists(pid int) bool {
-	_, err := os.Stat(filepath.Join("/proc", strconv.Itoa(pid)))
-	return err == nil
+// ProcessAlive 判断指定 PID 对应进程是否仍存活，过滤已退出但尚未回收的僵尸/死亡态。
+func ProcessAlive(pid int) bool {
+	if pid <= 0 {
+		return false
+	}
+	content, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "stat"))
+	if err != nil {
+		return false
+	}
+	return parseProcessStatAlive(string(content))
+}
+
+func parseProcessStatAlive(content string) bool {
+	_, fields, found := strings.CutLast(content, ")")
+	if !found {
+		return false
+	}
+	fields = strings.TrimLeft(fields, " \t")
+	return len(fields) > 0 && fields[0] != 'Z' && fields[0] != 'X'
+}
+
+func readProcNames() ([]string, error) {
+	dir, err := os.Open("/proc")
+	if err != nil {
+		return nil, err
+	}
+	defer dir.Close()
+	return dir.Readdirnames(-1)
 }
 
 func processMatches(pid int, executable string) bool {

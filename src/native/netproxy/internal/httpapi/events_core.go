@@ -75,6 +75,9 @@ func eventProcessMatches(executable string, pid int64) bool {
 	if pid <= 0 || pid == int64(os.Getpid()) || int64(int(pid)) != pid || executable == "" {
 		return false
 	}
+	if !service.ProcessAlive(int(pid)) {
+		return false
+	}
 	proc := filepath.Join("/proc", strconv.FormatInt(pid, 10))
 	target, err := os.Readlink(filepath.Join(proc, "exe"))
 	if err != nil {

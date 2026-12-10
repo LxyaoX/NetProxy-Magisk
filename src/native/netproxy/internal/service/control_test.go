@@ -362,3 +362,23 @@ func TestParseSystemCPUTicks(t *testing.T) {
 		t.Fatalf("空 /proc/stat 回退不正确: total=%d count=%d", emptyTotal, emptyCount)
 	}
 }
+
+func TestParseProcessStatAlive(t *testing.T) {
+	cases := []struct {
+		name  string
+		stat  string
+		alive bool
+	}{
+		{"running", "123 (sing-box) S 1 123 123 0 -1", true},
+		{"paren_in_comm", "123 (sing-box (1)) R 1 123 123", true},
+		{"zombie", "123 (sing-box) Z 1 123 123", false},
+		{"dead", "123 (sing-box) X 1 123 123", false},
+		{"malformed", "123 sing-box S", false},
+		{"empty_state", "123 (sing-box)   ", false},
+	}
+	for _, tc := range cases {
+		if got := parseProcessStatAlive(tc.stat); got != tc.alive {
+			t.Fatalf("%s: got %v, want %v", tc.name, got, tc.alive)
+		}
+	}
+}
