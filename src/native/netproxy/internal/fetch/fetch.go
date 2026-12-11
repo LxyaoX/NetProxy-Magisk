@@ -92,8 +92,13 @@ type Response struct {
 }
 
 func Subscription(ctx context.Context, request Request) (Response, error) {
-	if strings.TrimSpace(request.URL) == "" {
+	rawURL := strings.TrimSpace(request.URL)
+	if rawURL == "" {
 		return Response{}, errors.New("subscription URL is required")
+	}
+	parsedURL, err := url.Parse(rawURL)
+	if err != nil || !isHTTPSubscriptionScheme(parsedURL.Scheme) || parsedURL.Hostname() == "" {
+		return Response{}, errors.New("invalid subscription URL")
 	}
 	if request.Timeout <= 0 {
 		request.Timeout = 60 * time.Second
@@ -115,10 +120,10 @@ func Subscription(ctx context.Context, request Request) (Response, error) {
 		},
 	}
 	defer transport.CloseIdleConnections()
-	if request.ProxyURL != "" {
-		proxyURL, err := url.Parse(request.ProxyURL)
-		if err != nil {
-			return Response{}, fmt.Errorf("invalid proxy URL: %w", err)
+	if rawProxy := strings.TrimSpace(request.ProxyURL); rawProxy != "" {
+		proxyURL, err := url.Parse(rawProxy)
+		if err != nil || !isAllowedProxyScheme(proxyURL.Scheme) || proxyURL.Hostname() == "" {
+			return Response{}, errors.New("invalid proxy URL")
 		}
 		transport.Proxy = http.ProxyURL(proxyURL)
 	}
@@ -127,7 +132,7 @@ func Subscription(ctx context.Context, request Request) (Response, error) {
 		Timeout:       request.Timeout,
 		CheckRedirect: checkSubscriptionRedirect,
 	}
-	httpRequest, err := http.NewRequestWithContext(ctx, http.MethodGet, request.URL, nil)
+	httpRequest, err := http.NewRequestWithContext(ctx, http.MethodGet, parsedURL.String(), nil)
 	if err != nil {
 		return Response{}, errors.New("invalid subscription URL")
 	}
@@ -233,6 +238,15 @@ func checkSubscriptionRedirect(request *http.Request, via []*http.Request) error
 
 func isHTTPSubscriptionScheme(scheme string) bool {
 	return strings.EqualFold(scheme, "http") || strings.EqualFold(scheme, "https")
+}
+
+func isAllowedProxyScheme(scheme string) bool {
+	switch strings.ToLower(scheme) {
+	case "http", "https", "socks5", "socks5h":
+		return true
+	default:
+		return false
+	}
 }
 
 func sameSubscriptionOrigin(first, second *url.URL) bool {

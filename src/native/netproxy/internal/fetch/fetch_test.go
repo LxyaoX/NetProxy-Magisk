@@ -518,3 +518,35 @@ func TestSubscriptionRejectsOverflowUpdateInterval(t *testing.T) {
 		t.Fatalf("溢出更新间隔应记录诊断: %+v", response.Metadata.Diagnostics)
 	}
 }
+
+func TestSubscriptionRejectsInvalidInitialAndProxyURLs(t *testing.T) {
+	for _, badURL := range []string{
+		"file:///etc/passwd?token=secret-token",
+		"ftp://user:secret-pass@example.test/sub",
+		"https:///missing-host?token=secret-token",
+	} {
+		_, err := fetch.Subscription(t.Context(), fetch.Request{URL: badURL})
+		if err == nil {
+			t.Fatalf("非法订阅地址未被拒绝: %q", badURL)
+		}
+		if strings.Contains(err.Error(), "secret-") {
+			t.Fatalf("非法订阅地址错误泄露凭据: %v", err)
+		}
+	}
+	for _, badProxy := range []string{
+		"file:///tmp/proxy",
+		"socks4://user:secret-proxy@127.0.0.1:1080",
+		"http:///no-host",
+	} {
+		_, err := fetch.Subscription(t.Context(), fetch.Request{
+			URL:      "https://example.test/sub",
+			ProxyURL: badProxy,
+		})
+		if err == nil {
+			t.Fatalf("非法代理地址未被拒绝: %q", badProxy)
+		}
+		if strings.Contains(err.Error(), "secret-proxy") {
+			t.Fatalf("非法代理地址错误泄露凭据: %v", err)
+		}
+	}
+}
