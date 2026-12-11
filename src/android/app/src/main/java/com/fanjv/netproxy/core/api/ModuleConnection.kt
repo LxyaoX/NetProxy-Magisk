@@ -3,7 +3,6 @@ package com.fanjv.netproxy.core.api
 import android.content.Context
 import android.util.AtomicFile
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.io.FileNotFoundException
@@ -47,16 +46,7 @@ internal class ConnectionStore private constructor(private val state: State) {
         if (state.loaded) return state.current
         return synchronized(state) {
             if (!state.loaded) {
-                // 磁盘凭据文件损坏或格式失效时降级为空，交由上层自动触发重配。
-                state.current = state.readContent()?.let { content ->
-                    try {
-                        decode(content)
-                    } catch (_: SerializationException) {
-                        null
-                    } catch (_: IllegalArgumentException) {
-                        null
-                    }
-                }
+                state.current = state.readContent()?.let(::decode)
                 state.loaded = true
             }
             state.current

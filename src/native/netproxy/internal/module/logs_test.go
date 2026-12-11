@@ -470,8 +470,7 @@ func TestExportDiagnosticsRejectsSymbolicSourceFiles(t *testing.T) {
 	}
 	root := t.TempDir()
 	secret := filepath.Join(root, "outside-secret.txt")
-	if err := os.WriteFile(secret, []byte("top-secret-payload
-"), 0o600); err != nil {
+	if err := os.WriteFile(secret, []byte("top-secret-payload\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	options := NewOptions(filepath.Join(root, "module"))

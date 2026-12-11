@@ -85,16 +85,4 @@ class ModuleConnectionTest {
         assertThrows(IllegalArgumentException::class.java) { connection.copy(certificate_sha256 = "B".repeat(64)).validate() }
         assertEquals(connection.copy(address = "https://[::1]:9091"), connection.copy(address = "https://[::1]:9091").validate())
     }
-
-    @Test fun corruptedDiskCredentialsFallbackToNullForReprovisioning() {
-        listOf("{corrupted", Json.encodeToString(connection.copy(secret = "bad"))).forEach { raw ->
-            val reads = AtomicInteger()
-            val store = ConnectionStore({ reads.incrementAndGet(); raw }, {})
-            assertNull(store.read())
-            assertNull(store.read())
-            assertEquals(1, reads.get())
-            store.write(Json.encodeToString(connection))
-            assertEquals(connection, store.read())
-        }
-    }
 }
