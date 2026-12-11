@@ -266,3 +266,38 @@ func TestTailLinesStopsAtTruncatedNewerFile(t *testing.T) {
 		t.Fatalf("截断后的新日志不应拼接旧备份: %q", got)
 	}
 }
+
+func TestReadSuffixRejectsSymlink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows 创建符号链接需要额外权限")
+	}
+	dir := t.TempDir()
+	target := filepath.Join(dir, "target.txt")
+	if err := os.WriteFile(target, []byte("secret-line\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "service.log")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReadSuffix(link, 1024); err == nil || !strings.Contains(err.Error(), "不是普通文件") {
+		t.Fatalf("ReadSuffix 未拒绝符号链接: %v", err)
+	}
+}
+
+func TestRedactTextMasksWireGuardPeerKeyAndObfsPassword(t *testing.T) {
+	plain := "peer_public_key=wg-peer-secret obfs_password=hy-obfs-secret"
+	redactedPlain := RedactText(plain)
+	for _, secret := range []string{"wg-peer-secret", "hy-obfs-secret"} {
+		if strings.Contains(redactedPlain, secret) {
+			t.Fatalf("纯文本脱敏泄露 %q: %s", secret, redactedPlain)
+		}
+	}
+	jsonText := `{"peer_public_key":"wg-peer-secret","obfs_password":"hy-obfs-secret"}`
+	redactedJSON := RedactText(jsonText)
+	for _, secret := range []string{"wg-peer-secret", "hy-obfs-secret"} {
+		if strings.Contains(redactedJSON, secret) {
+			t.Fatalf("JSON 脱敏泄露 %q: %s", secret, redactedJSON)
+		}
+	}
+}

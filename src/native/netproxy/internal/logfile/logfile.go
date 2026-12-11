@@ -383,6 +383,13 @@ func ReadSuffix(path string, limit int64) ([]byte, error) {
 }
 
 func readSuffix(path string, limit int64) ([]byte, bool, error) {
+	lstat, err := os.Lstat(path)
+	if err != nil {
+		return nil, false, err
+	}
+	if !lstat.Mode().IsRegular() {
+		return nil, false, fmt.Errorf("日志文件不是普通文件: %s", path)
+	}
 	file, err := os.Open(path)
 	if err != nil {
 		return nil, false, err
@@ -391,6 +398,9 @@ func readSuffix(path string, limit int64) ([]byte, bool, error) {
 	info, err := file.Stat()
 	if err != nil {
 		return nil, false, err
+	}
+	if !info.Mode().IsRegular() || !os.SameFile(lstat, info) {
+		return nil, false, fmt.Errorf("日志文件在读取期间发生变化: %s", path)
 	}
 	if limit <= 0 || info.Size() == 0 {
 		return nil, info.Size() > 0, nil

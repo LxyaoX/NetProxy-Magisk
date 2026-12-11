@@ -14,7 +14,7 @@ var (
 	urlCredentialPattern = regexp.MustCompile(`(https?://)[^/@\s]+@`)
 	querySecretPattern   = regexp.MustCompile(`(?i)([?&](?:token|key|secret|password|auth|uuid|hwid)=)[^&\s]+`)
 	authorizationPattern = regexp.MustCompile(`(?i)((?:authorization|proxy-authorization)\s*:\s*(?:bearer|basic)\s+)[^\r\n\s,;，；。]+`)
-	lineSecretPattern    = regexp.MustCompile(`(?i)((?:["']?(?:x-hwid|hwid|uuid|token|password|secret|auth(?:[_-]?(?:str|key))?|p(?:re)?[_-]?shared[_-]?key|psk|private[_-]?key|public[_-]?key|short[_-]?id|custom[_-]?headers)["']?\s*[:=]\s*["']?))[^"'\r\n\s,;}，；。]+`)
+	lineSecretPattern    = regexp.MustCompile(`(?i)((?:["']?(?:x-hwid|hwid|uuid|token|obfs[_-]?password|password|secret|auth(?:[_-]?(?:str|key))?|p(?:re)?[_-]?shared[_-]?key|psk|private[_-]?key|(?:peer[_-]?)?public[_-]?key|short[_-]?id|custom[_-]?headers)["']?\s*[:=]\s*["']?))[^"'\r\n\s,;}，；。]+`)
 	httpURLPattern       = regexp.MustCompile(`(?i)\bhttps?://[^\s\p{Cc}<>"'，；。]+`)
 	otherURLPattern      = regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.-]*://[^\s\p{Cc}<>"'，；。]+`)
 	pemPrivateKeyStart   = regexp.MustCompile(`(?i)-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----`)
@@ -23,7 +23,7 @@ var (
 	sensitiveJSONKeys    = map[string]struct{}{
 		"access_token": {}, "api_key": {}, "auth": {}, "auth_key": {}, "auth_str": {},
 		"authorization": {}, "client_secret": {}, "custom_headers": {}, "headers": {},
-		"hwid": {}, "password": {}, "pre_shared_key": {}, "private_key": {},
+		"hwid": {}, "obfs_password": {}, "password": {}, "peer_public_key": {}, "pre_shared_key": {}, "private_key": {},
 		"private_key_passphrase": {}, "private_key_path": {}, "proxy_authorization": {},
 		"psk": {}, "public_key": {}, "secret": {}, "short_id": {}, "token": {},
 		"url": {}, "user_agent": {}, "username": {}, "uuid": {},

@@ -249,7 +249,7 @@ func TestExportLogsIncludesRuntimeConfigAndRedactsSecrets(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(catalogRoot, "meta.json"), []byte(`{"url":"https://example.test/sub?token=secret-token","hwid":"secret-hwid","custom_headers":{"Authorization":"Bearer secret-bearer"}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(catalogRoot, "provider.json"), []byte(`{"outbounds":[{"type":"hysteria","tag":"hy","auth_str":"secret-hysteria-auth"}],"endpoints":[{"type":"wireguard","tag":"wg","private_key":"secret-private-key","pre_shared_key":"secret-wireguard-psk"}]}`), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(catalogRoot, "provider.json"), []byte(`{"outbounds":[{"type":"hysteria","tag":"hy","auth_str":"secret-hysteria-auth","obfs_password":"secret-obfs-password"},{"type":"wireguard","tag":"wg-legacy","peer_public_key":"secret-peer-pubkey"}],"endpoints":[{"type":"wireguard","tag":"wg","private_key":"secret-private-key","pre_shared_key":"secret-wireguard-psk"}]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	telemetryPath := paths.New(root).TelemetryState()
@@ -349,7 +349,7 @@ func TestExportLogsIncludesRuntimeConfigAndRedactsSecrets(t *testing.T) {
 		}
 		for _, secret := range []string{
 			"secret-bearer", "secret-token", "secret-hwid", "secret-config",
-			"secret-log-uuid", "secret-log-auth", "secret-hysteria-auth", "secret-private-key",
+			"secret-log-uuid", "secret-log-auth", "secret-hysteria-auth", "secret-obfs-password", "secret-peer-pubkey", "secret-private-key",
 			"secret-wireguard-psk", "secret-office", "secret-home", "secret-trusted", "secret.app.one",
 			"secret.app.two", "secret.app.three", "private-telemetry-event",
 			"secret-tls-server", "secret-tls-ech", "secret-tls-client", "secret-pem-json", "secret-pem-log",
@@ -461,5 +461,28 @@ func TestReadLogKeepsCoreOutsideNativeEntryContract(t *testing.T) {
 	}
 	if snapshot.Content != content {
 		t.Fatalf("内核日志文本异常: %q", snapshot.Content)
+	}
+}
+
+func TestExportDiagnosticsRejectsSymbolicSourceFiles(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows 创建符号链接需要额外权限")
+	}
+	root := t.TempDir()
+	secret := filepath.Join(root, "outside-secret.txt")
+	if err := os.WriteFile(secret, []byte("top-secret-payload
+"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	options := NewOptions(filepath.Join(root, "module"))
+	if err := os.MkdirAll(filepath.Dir(options.ModuleConfig), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(secret, options.ModuleConfig); err != nil {
+		t.Fatal(err)
+	}
+	var output bytes.Buffer
+	if err := ExportDiagnostics(options, &output); err == nil || !strings.Contains(err.Error(), "不是普通文件") {
+		t.Fatalf("诊断导出未拒绝符号链接配置源: %v", err)
 	}
 }

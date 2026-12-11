@@ -220,11 +220,14 @@ func ExportDiagnostics(options Options, output io.Writer) (err error) {
 }
 
 func readDiagnosticFile(path string, limit int64) ([]byte, error) {
-	info, err := os.Stat(path)
+	lstat, err := os.Lstat(path)
 	if err != nil {
 		return nil, err
 	}
-	if info.Size() > limit {
+	if !lstat.Mode().IsRegular() {
+		return nil, fmt.Errorf("诊断源文件不是普通文件: %s", path)
+	}
+	if lstat.Size() > limit {
 		return nil, errDiagnosticTooLarge
 	}
 	file, err := os.Open(path)
@@ -232,6 +235,16 @@ func readDiagnosticFile(path string, limit int64) ([]byte, error) {
 		return nil, err
 	}
 	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() || !os.SameFile(lstat, info) {
+		return nil, fmt.Errorf("诊断源文件在读取期间发生变化: %s", path)
+	}
+	if info.Size() > limit {
+		return nil, errDiagnosticTooLarge
+	}
 	content, err := io.ReadAll(io.LimitReader(file, limit+1))
 	if err == nil && int64(len(content)) > limit {
 		return nil, errDiagnosticTooLarge
