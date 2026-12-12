@@ -10,9 +10,6 @@ SKIPUNZIP=1
 OLD_UMASK="$(umask)"
 umask 077
 
-sh_quote() {
-  printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\''/g")"
-}
 readonly MODULE_ID=netproxy
 readonly CONFIG_ENTRIES="config/module.json config/inbound/inbound.json config/singbox/config.json config/singbox/rules/local"
 # 覆盖用户数据前留一份安装包模板，空的配置分区用它恢复。
@@ -43,6 +40,10 @@ print_title() {
   ui_print "  $1"
   ui_print "━━━━━━━━━━━━━━━━━━━━━━━━━"
   ui_print ""
+}
+
+sh_quote() {
+  printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\''/g")"
 }
 
 # 参数: $1 提示。
