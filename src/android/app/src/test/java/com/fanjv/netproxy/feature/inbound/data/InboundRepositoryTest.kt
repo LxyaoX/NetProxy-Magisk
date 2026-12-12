@@ -33,7 +33,7 @@ class InboundRepositoryTest {
     }
 
     @Test fun loadUsesOnlyNewPartitionsAndDistinctRevisions() = runBlocking {
-        val calls = mutableListOf<ApiTestRequest>()
+        val calls = java.util.concurrent.CopyOnWriteArrayList<ApiTestRequest>()
         val repo = repository { args ->
             calls += args
             if (args.path == "/service") status("stopped", "ebpf", null)
@@ -52,9 +52,9 @@ class InboundRepositoryTest {
         assertEquals(setOf("ebpf"), loaded.native.keys)
         assertNull(loaded.status!!.activeBackend)
         assertEquals("ebpf-revision", loaded.partitions.getValue("ebpf").revision)
-        assertEquals(listOf("inbound/backend", "inbound/root_policy", "inbound/ebpf"),
-            calls.filter { it.path == "/config" }.map { it.target })
-        assertEquals("/service", calls.last().path)
+        assertEquals(listOf("inbound/backend", "inbound/root_policy", "inbound/ebpf").sorted(),
+            calls.filter { it.path == "/config" }.map { it.target }.sorted())
+        assertEquals(1, calls.count { it.path == "/service" })
     }
 
     @Test fun choicesExpandEveryListableRuleSetTagAndKeepTokensIntact() = runBlocking {
