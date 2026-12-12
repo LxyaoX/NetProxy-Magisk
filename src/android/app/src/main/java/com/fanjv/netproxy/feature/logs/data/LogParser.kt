@@ -104,31 +104,36 @@ internal object LogParser {
     }
 
     private fun parseKernelLine(line: String): LogItem {
-        val m3 = kernelLogPattern3.matcher(line)
-        if (m3.matches()) {
-            return kernelItem(
-                line,
-                formatDateTimeTimestamp(m3.group(2).orEmpty().trim()),
-                m3.group(3).orEmpty(),
-                m3.group(4).orEmpty(),
-                m3.group(5).orEmpty(),
-            )
-        }
-        val m1 = kernelLogPattern1.matcher(line)
-        if (m1.matches()) {
-            return kernelItem(
-                line,
-                formatIsoTimestamp(m1.group(1).orEmpty()),
-                m1.group(2).orEmpty(),
-                m1.group(3).orEmpty(),
-                m1.group(4).orEmpty(),
-            )
-        }
-        val m2 = kernelLogPattern2.matcher(line)
-        if (m2.matches()) {
-            return kernelItem(
-                line, "", m2.group(1).orEmpty(), m2.group(2).orEmpty(), m2.group(3).orEmpty(),
-            )
+        val first = line.firstOrNull() ?: return kernelItem(line, "", "", "Kernel", line)
+        if (first == '+' || first == '-') {
+            val m3 = kernelLogPattern3.matcher(line)
+            if (m3.matches()) {
+                return kernelItem(
+                    line,
+                    formatDateTimeTimestamp(m3.group(2).orEmpty().trim()),
+                    m3.group(3).orEmpty(),
+                    m3.group(4).orEmpty(),
+                    m3.group(5).orEmpty(),
+                )
+            }
+        } else if (first in '0'..'9') {
+            val m1 = kernelLogPattern1.matcher(line)
+            if (m1.matches()) {
+                return kernelItem(
+                    line,
+                    formatIsoTimestamp(m1.group(1).orEmpty()),
+                    m1.group(2).orEmpty(),
+                    m1.group(3).orEmpty(),
+                    m1.group(4).orEmpty(),
+                )
+            }
+        } else if (first in 'A'..'Z') {
+            val m2 = kernelLogPattern2.matcher(line)
+            if (m2.matches()) {
+                return kernelItem(
+                    line, "", m2.group(1).orEmpty(), m2.group(2).orEmpty(), m2.group(3).orEmpty(),
+                )
+            }
         }
         return kernelItem(line, "", "", "Kernel", line)
     }
@@ -140,15 +145,15 @@ internal object LogParser {
         tag: String,
         message: String,
     ): LogItem {
-        val tagMatch = connectionPattern.matcher(tag)
-        val messageMatch = connectionPattern.matcher(message)
-        val connection = when {
-            tagMatch.matches() -> tagMatch
-            messageMatch.matches() -> messageMatch
-            else -> null
+        val tagMatch = if (tag.startsWith('[')) connectionPattern.matcher(tag).takeIf { it.matches() } else null
+        val messageMatch = if (tagMatch == null && message.startsWith('[')) {
+            connectionPattern.matcher(message).takeIf { it.matches() }
+        } else {
+            null
         }
-        val cleanTag = if (connection === tagMatch) tagMatch.group(3).orEmpty() else tag
-        val cleanMessage = if (connection === messageMatch) messageMatch.group(3).orEmpty() else message
+        val connection = tagMatch ?: messageMatch
+        val cleanTag = if (tagMatch != null) tagMatch.group(3).orEmpty() else tag
+        val cleanMessage = if (messageMatch != null) messageMatch.group(3).orEmpty() else message
         val latency = connection?.group(2)?.takeIf(String::isNotEmpty)
         return LogItem(
             rawLine = rawLine,
@@ -185,6 +190,7 @@ internal object LogParser {
     }
 
     private fun parseOutboundFlow(message: String): OutboundFlow? {
+        if (!message.contains("routed connection from ")) return null
         val matcher = routingPattern.matcher(message)
         if (matcher.find()) {
             return OutboundFlow(
@@ -197,6 +203,7 @@ internal object LogParser {
     }
 
     private fun parseDetailOutboundFlow(message: String, tag: String): OutboundFlow? {
+        if (!message.startsWith("outbound ")) return null
         val matcher = outboundConnPattern.matcher(message)
         if (matcher.find()) {
             val target = matcher.group(1).orEmpty()

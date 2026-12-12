@@ -26,6 +26,7 @@ object AppIconCache {
         private set
     var generation by mutableLongStateOf(0L)
         private set
+    private val inFlight = mutableMapOf<String, Long>()
     private val lruCache = object : LruCache<String, ImageBitmap>(MAX_CACHE_KB) {
         override fun sizeOf(key: String, value: ImageBitmap): Int =
             ((value.width.toLong() * value.height * 4 + 1023) / 1024).coerceAtLeast(1).toInt()
@@ -34,17 +35,43 @@ object AppIconCache {
     fun cachedIcon(key: String): ImageBitmap? = synchronized(cacheLock) { lruCache[key] }
 
     internal suspend fun loadMissing(keys: Collection<String>, repository: AppPackageRepository) = coroutineScope {
-        val expectedGeneration = synchronized(cacheLock) { generation }
-        val slots = Semaphore(4)
-        keys.distinct().filter { it.isNotEmpty() && cachedIcon(it) == null }.map { key ->
-            async {
-                slots.withPermit {
-                    try { putIcon(key, repository.icon(key), expectedGeneration) }
-                    catch (error: CancellationException) { throw error }
-                    catch (_: Exception) { }
+        val (expectedGeneration, missing) = synchronized(cacheLock) {
+            val gen = generation
+            val pending = keys.distinct().filter { key ->
+                if (key.isNotEmpty() && lruCache[key] == null && key !in inFlight) {
+                    inFlight[key] = gen
+                    true
+                } else {
+                    false
                 }
             }
-        }.awaitAll()
+            gen to pending
+        }
+        if (missing.isEmpty()) return@coroutineScope
+        try {
+            val slots = Semaphore(4)
+            missing.map { key ->
+                async {
+                    try {
+                        slots.withPermit {
+                            try { putIcon(key, repository.icon(key), expectedGeneration) }
+                            catch (error: CancellationException) { throw error }
+                            catch (_: Exception) { }
+                        }
+                    } finally {
+                        synchronized(cacheLock) {
+                            if (inFlight[key] == expectedGeneration) inFlight.remove(key)
+                        }
+                    }
+                }
+            }.awaitAll()
+        } finally {
+            synchronized(cacheLock) {
+                for (key in missing) {
+                    if (inFlight[key] == expectedGeneration) inFlight.remove(key)
+                }
+            }
+        }
     }
 
     suspend fun putIcon(key: String, bytes: ByteArray, expectedGeneration: Long) = withContext(Dispatchers.Default) {
@@ -64,6 +91,7 @@ object AppIconCache {
     fun clear() = synchronized(cacheLock) {
         generation++
         revision++
+        inFlight.clear()
         lruCache.evictAll()
     }
 }

@@ -180,7 +180,7 @@ internal class LocalHttpTransport internal constructor(
                             var size = 0L
                             while (!call.isCanceled() && !source.exhausted()) {
                                 val line = source.readUtf8LineStrict(RESPONSE_LIMIT - size)
-                                size += line.toByteArray(Charsets.UTF_8).size + 1
+                                size += utf8ByteLength(line) + 1
                                 require(size <= RESPONSE_LIMIT)
                                 when {
                                     line.isEmpty() -> {
@@ -315,6 +315,34 @@ internal class LocalHttpTransport internal constructor(
                 if (response.code == 503) response.newBuilder().removeHeader("Retry-After").build() else response
             }
             .connectTimeout(5, TimeUnit.SECONDS).sslSocketFactory(tls.socketFactory, trust).build()
+    }
+
+    private fun utf8ByteLength(value: String): Long {
+        var bytes = 0L
+        var index = 0
+        val length = value.length
+        while (index < length) {
+            val ch = value[index].code
+            when {
+                ch < 0x80 -> {
+                    bytes += 1
+                    index += 1
+                }
+                ch < 0x800 -> {
+                    bytes += 2
+                    index += 1
+                }
+                ch in 0xD800..0xDBFF && index + 1 < length && value[index + 1].code in 0xDC00..0xDFFF -> {
+                    bytes += 4
+                    index += 2
+                }
+                else -> {
+                    bytes += 3
+                    index += 1
+                }
+            }
+        }
+        return bytes
     }
 
     private companion object {

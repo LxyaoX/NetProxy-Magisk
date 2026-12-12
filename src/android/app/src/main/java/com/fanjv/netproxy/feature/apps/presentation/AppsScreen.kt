@@ -102,13 +102,15 @@ fun AppIcon(
     app: AppInfoModel,
     modifier: Modifier = Modifier,
 ) {
-    val iconRevision = AppIconCache.revision
     var icon by remember(app.id) {
         mutableStateOf(AppIconCache.cachedIcon(app.iconKey))
     }
 
-    LaunchedEffect(app.iconKey, iconRevision) {
-        AppIconCache.cachedIcon(app.iconKey)?.let { icon = it }
+    if (icon == null && app.iconKey.isNotEmpty()) {
+        val iconRevision = AppIconCache.revision
+        LaunchedEffect(app.iconKey, iconRevision) {
+            AppIconCache.cachedIcon(app.iconKey)?.let { icon = it }
+        }
     }
 
     Box(
