@@ -3,7 +3,6 @@ package com.fanjv.netproxy.feature.proxy.data
 import com.fanjv.netproxy.core.api.ModuleApiClient
 import com.fanjv.netproxy.feature.catalog.model.CatalogGroupSummary
 import com.fanjv.netproxy.feature.settings.data.ConfigRepository
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.flowOn
@@ -151,7 +150,7 @@ internal class PolicyRepository(
     // Runtime frames supply status only; persisted config owns the displayed membership.
     fun changes() = client.observe(setOf("groups")).map { result ->
         result.mapCatching { it.getValue("groups").decode<PolicySnapshot>() }
-    }.flowOn(Dispatchers.Default)
+    }.flowOn(client.decodeContext)
 
     suspend fun select(identity: Long, group: String, member: String): PolicySnapshot =
         client.json.decodeFromJsonElement(PolicySnapshot.serializer(),

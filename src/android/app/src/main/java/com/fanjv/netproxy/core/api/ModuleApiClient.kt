@@ -6,6 +6,8 @@ import kotlinx.coroutines.flow.*
 import kotlinx.serialization.serializer
 import kotlinx.serialization.json.*
 import java.io.File
+import kotlin.coroutines.ContinuationInterceptor
+import kotlin.coroutines.CoroutineContext
 import java.io.InputStream
 
 internal data class ModuleApiResponse(val code: String, val message: String, val data: JsonElement)
@@ -34,6 +36,7 @@ internal class ModuleApiClient(
     private val eventScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) {
     constructor(context: Context) : this(LocalHttpTransport(context.applicationContext))
+    internal val decodeContext: CoroutineContext = eventScope.coroutineContext[ContinuationInterceptor] ?: Dispatchers.Default
     internal val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
     private val codec = ModuleApiCodec(json)
     private val interests = HashMap<String, Int>()
