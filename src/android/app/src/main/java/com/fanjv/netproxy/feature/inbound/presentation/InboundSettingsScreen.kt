@@ -359,21 +359,6 @@ private fun textItem(path: String, @StringRes title: Int, native: JsonObject, en
             onClick = { edit(FieldEdit(path, label, value, kind, values = values)) })
     }
 
-private fun filterItem(include: String, exclude: String, @StringRes title: Int, native: JsonObject, enabled: Boolean, kind: InputKind, edit: (FieldEdit) -> Unit) =
-    CardItem(include) {
-        val mode = native.filterMode(include, exclude)
-        val values = native.listAt(if (mode == "exclude") exclude else include)
-        val value = values.joinToString("\n")
-        val label = stringResource(title)
-        val summary = when (mode) {
-            "include" -> stringResource(R.string.inbound_filter_include)
-            "exclude" -> stringResource(R.string.inbound_filter_exclude)
-            else -> stringResource(R.string.inbound_filter_all)
-        }
-        ArrowPreference(label, summary = listOf(summary, value).filter(String::isNotBlank).joinToString(": "),
-            enabled = enabled, onClick = { edit(FieldEdit(include, label, value, kind, exclude, mode, values = values)) })
-    }
-
 @Composable
 private fun NativeDropdown(
     @StringRes title: Int, value: String, values: List<String>, labels: List<Int>, enabled: Boolean,

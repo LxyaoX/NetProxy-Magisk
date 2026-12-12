@@ -18,7 +18,7 @@ internal data class AndroidApp(
 )
 
 @Serializable
-internal data class AndroidUserApps(val id: Int, val name: String, val revision: String, val apps: List<AndroidApp>)
+internal data class AndroidUserApps(val id: Int, val name: String = "", val revision: String, val apps: List<AndroidApp>)
 @Serializable
 internal data class AndroidAppsSnapshot(val users: List<AndroidUserApps>)
 
@@ -41,7 +41,10 @@ internal class AppPackageRepository(private val client: ModuleApiClient) {
         }
     }
 
-    suspend fun icon(key: String): ByteArray = client.image("/android/icons/$key")
+    suspend fun icon(key: String): ByteArray {
+        require(key.isNotEmpty() && !key.contains('/') && key != "." && key != "..")
+        return client.image("/android/icons/$key")
+    }
 
     suspend fun invalidatePackageListingCaches() = mutex.withLock {
         generation = Generation()

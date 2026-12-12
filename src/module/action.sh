@@ -23,9 +23,13 @@ printf '%s\n' '==================================='
 printf '%s\n' ' NetProxy 服务操作'
 printf '%s\n' '==================================='
 
+sh_quote() {
+  printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\''/g")"
+}
+
 # 服务状态与生命周期由 netproxyctl/Go 统一处理，Shell 不读取进程或 JSON 推断状态。
 if command -v su > /dev/null 2>&1; then
-  su -c "\"$NETPROXY_CTL\" service toggle" > /dev/null
+  su -c "$(sh_quote "$NETPROXY_CTL") service toggle" > /dev/null
   status=$?
 else
   "$NETPROXY_CTL" service toggle > /dev/null

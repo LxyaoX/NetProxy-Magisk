@@ -48,7 +48,7 @@ export const ANDROID_DEPENDENCIES = [
     name: 'OkHttp',
     policy: 'auto-minor',
     refs: [ref(MAIN_CATALOG, 'okhttp')],
-    source: moduleSource('com.squareup.okhttp3', 'okhttp', ['central'], 'https://github.com/lysine-dev/okhttp/releases'),
+    source: moduleSource('com.squareup.okhttp3', 'okhttp', ['central'], 'https://github.com/square/okhttp/releases'),
   },
   {
     id: 'activity-compose',

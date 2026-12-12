@@ -14,6 +14,7 @@ readonly MODDIR="$(cd "$(dirname "$0")" && pwd)"
 # 返回: 始终返回 0。
 #######################################
 stop_worker_processes() {
+  local pid_file pid
   [ -d /dev/netproxy ] || return 0
   for pid_file in /dev/netproxy/*worker.pid; do
     [ -f "$pid_file" ] || continue
@@ -22,7 +23,7 @@ stop_worker_processes() {
       ''|*[!0-9]*) pid='' ;;
     esac
     if [ -n "$pid" ] && [ -r "/proc/$pid/cmdline" ] \
-      && grep -Fq "$MODDIR/bin/netproxyctl" "/proc/$pid/cmdline" 2> /dev/null; then
+      && tr '\0' '\n' < "/proc/$pid/cmdline" 2> /dev/null | grep -Fq -- "$MODDIR/bin/netproxyctl"; then
       kill -TERM "$pid" 2> /dev/null || true
     fi
     rm -f "$pid_file" "$pid_file.lock" 2> /dev/null || true

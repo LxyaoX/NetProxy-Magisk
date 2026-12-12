@@ -123,8 +123,9 @@ public final class Main {
                 if (id < 0 || id > 21474) throw new IllegalArgumentException();
                 Context userContext = (Context) Context.class.getMethod("createContextAsUser", UserHandle.class, int.class)
                     .invoke(context, UserHandle.getUserHandleForUid(id * 100000), 0);
+                String userName = (String) type.getField("name").get(user);
                 result.put(userApps(userContext, id, cache, retained, workers)
-                    .put("id", id).put("name", (String) type.getField("name").get(user)));
+                    .put("id", id).put("name", userName != null ? userName : ""));
             }
         } finally {
             workers.shutdownNow();
@@ -162,7 +163,13 @@ public final class Main {
         String resources, File cache, Set<String> retained) throws Exception {
         ApplicationInfo info = installed.applicationInfo;
         long version = Build.VERSION.SDK_INT >= 28 ? installed.getLongVersionCode() : installed.versionCode;
-        String label = manager.getApplicationLabel(info).toString();
+        String label = info.packageName;
+        try {
+            CharSequence resolvedLabel = manager.getApplicationLabel(info);
+            if (resolvedLabel != null && resolvedLabel.length() > 0) label = resolvedLabel.toString();
+        } catch (Exception unavailable) {
+            // 单个应用资源损坏或并发卸载时回退包名，不中断全量枚举。
+        }
         String iconKey = "";
         // 缺失图标由管理器显示占位图，系统默认图标仍可能触发厂商原生崩溃。
         if (cache != null && info.icon != 0) {
@@ -240,11 +247,17 @@ public final class Main {
                 || bound.applicationInfo.uid != expected.applicationInfo.uid) throw new SecurityException();
             Object remote = holder.getClass().getField("provider").get(holder);
             Class<?> providerType = Class.forName("android.content.IContentProvider");
-            ContentProviderClient client = Build.VERSION.SDK_INT >= 29
-                ? (ContentProviderClient) ContentProviderClient.class.getConstructor(ContentResolver.class, providerType, String.class, boolean.class)
-                    .newInstance(context.getContentResolver(), remote, AUTHORITY, true)
-                : (ContentProviderClient) ContentProviderClient.class.getDeclaredConstructor(ContentResolver.class, providerType, boolean.class)
-                    .newInstance(context.getContentResolver(), remote, true);
+            ContentProviderClient client;
+            if (Build.VERSION.SDK_INT >= 29) {
+                client = (ContentProviderClient) ContentProviderClient.class
+                    .getConstructor(ContentResolver.class, providerType, String.class, boolean.class)
+                    .newInstance(context.getContentResolver(), remote, AUTHORITY, true);
+            } else {
+                java.lang.reflect.Constructor<ContentProviderClient> constructor =
+                    ContentProviderClient.class.getDeclaredConstructor(ContentResolver.class, providerType, boolean.class);
+                constructor.setAccessible(true);
+                client = constructor.newInstance(context.getContentResolver(), remote, true);
+            }
             try (ContentProviderClient provider = client) {
                 Bundle extras = new Bundle();
                 extras.putString("connection", connection.toString());

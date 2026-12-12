@@ -7,7 +7,7 @@ on:
       - 'v*'
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
@@ -54,6 +54,8 @@ jobs:
     needs: [preflight, build]
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: write
     env:
       VERSION: ${{ needs.build.outputs.version }}
       COMMIT_COUNT: ${{ needs.build.outputs.commit_count }}
@@ -142,9 +144,11 @@ jobs:
     timeout-minutes: 3
     steps:
       - name: 输出分发失败提示
+        env:
+          TAG: ${{ github.ref_name }}
         run: |
-          echo "::warning::主仓库 ${{ github.ref_name }} 已发布，KernelSU 分发失败。请单独重试 KernelSU 正式版分发工作流，无需重新构建或发布主仓库。"
+          echo "::warning::主仓库 ${TAG} 已发布，KernelSU 分发失败。请单独重试 KernelSU 正式版分发工作流，无需重新构建或发布主仓库。"
           {
-            echo "主仓库 \`${{ github.ref_name }}\` 已发布，KernelSU 分发失败。"
+            echo "主仓库 \`${TAG}\` 已发布，KernelSU 分发失败。"
             echo "请单独重试 KernelSU 正式版分发工作流，无需重新构建或发布主仓库。"
           } >> "$GITHUB_STEP_SUMMARY"

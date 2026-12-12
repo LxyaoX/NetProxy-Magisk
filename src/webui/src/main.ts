@@ -77,11 +77,9 @@ function updateMascotLayer(image: HTMLImageElement, source: string | undefined, 
   return source ?? currentSource
 }
 
-function updateMascot(state?: MascotState, stateName?: string) {
+function updateMascot(state?: MascotState) {
   const label = state?.label ?? '服务状态不可用'
   if (serviceState.textContent !== label) serviceState.textContent = label
-  if (stateName) mascot.dataset.state = stateName
-  else delete mascot.dataset.state
   if (state) mascot.dataset.animated = 'true'
   else delete mascot.dataset.animated
   mascotActionSource = updateMascotLayer(mascotAction, state?.first, mascotActionSource)
@@ -142,7 +140,7 @@ const statusPoller = createPoller(
   result => {
     const stateName = result.ok ? result.data?.state : undefined
     const state = stateName ? STATE_MAP[stateName] : undefined
-    updateMascot(state, stateName)
+    updateMascot(state)
     if (result.ok && Array.isArray(result.data?.available_outbound_modes)) knownModes = result.data.available_outbound_modes
   },
 )

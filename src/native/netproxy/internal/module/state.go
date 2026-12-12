@@ -74,6 +74,10 @@ func WriteServiceState(path, state string, pid, startedAt, readyAt int64, messag
 		_ = temporary.Close()
 		return err
 	}
+	if err := temporary.Sync(); err != nil {
+		_ = temporary.Close()
+		return err
+	}
 	if err := temporary.Close(); err != nil {
 		return err
 	}

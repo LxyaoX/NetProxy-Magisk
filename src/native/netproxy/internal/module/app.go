@@ -446,13 +446,6 @@ func (options Options) validate() error {
 	return nil
 }
 
-func minTimeout(value, fallback time.Duration) time.Duration {
-	if value <= 0 || value > fallback {
-		return fallback
-	}
-	return value
-}
-
 func addPackageRef(current []string, value string) []string {
 	if slices.Contains(current, value) {
 		return current

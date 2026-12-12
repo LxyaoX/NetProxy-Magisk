@@ -37,7 +37,8 @@ assert_contains "$ROOT/src/module/module.prop" 'author=Fanju&Lxyao'
 assert_contains "$ROOT/src/module/module.prop" 'releases/download/nightly/update.json'
 assert_contains "$ANDROID_ACTION" 'sh .github/scripts/build-metadata.sh'
 assert_contains "$BUILD_ACTION" 'sh .github/scripts/package-module.sh'
-assert_contains "$ROOT/.github/scripts/package-module.sh" '7z a -tzip -mm=XZ -mx=9'
+assert_contains "$ROOT/.github/scripts/package-module.sh" '7z a -tzip -mm=Deflate -mx=9'
+assert_contains "$ROOT/.github/scripts/package-module.sh" 'unzip -tq "$module"'
 assert_contains "$BUILD_ACTION" 'sh tests/ci_verify.sh'
 assert_contains "$BUILD_ACTION" 'install -m 0755 "$NETPROXY_CI_BUILD_DIR/netproxyctl-android" src/module/bin/netproxyctl'
 assert_not_contains "$BUILD_ACTION" 'gradlew|setup-java|setup-gradle|keytool'
@@ -145,7 +146,6 @@ assert_contains "$CI_WORKFLOW" '--target "$GITHUB_SHA"'
 assert_contains "$CI_WORKFLOW" 'releases/download/nightly/${MODULE_NAME}'
 assert_contains "$CI_WORKFLOW" 'releases/download/nightly/changelog.md'
 assert_contains "$CI_WORKFLOW" '"$MODULE_NAME" update.json changelog.md'
-assert_contains "$CI_WORKFLOW" 'COMMIT_MESSAGE=$(git log -1 --format=%s "$GITHUB_SHA")'
 if sed -n '/      - name: 发布 Pre-release 到 GitHub Release/,$p' "$CI_WORKFLOW" |
     grep -Fq 'continue-on-error:'; then
   printf '%s\n' '开发包发布失败必须阻止 CI 成功' >&2
@@ -227,10 +227,11 @@ assert_contains "$TEMP/module.list" 'Path = runtime/.gitkeep'
 assert_contains "$TEMP/module.list" 'Path = NetProxy.apk'
 [ "$(find "$TEMP/output" -type f | wc -l)" -eq 1 ]
 7z l -slt "$TEMP/output/module.zip" bin/netproxyctl > "$TEMP/core.list"
-grep -Eiq '^Method = xz$' "$TEMP/core.list" || {
-  printf '%s\n' '模块核心未使用 XZ 压缩' >&2
+grep -Eiq '^Method = deflate$' "$TEMP/core.list" || {
+  printf '%s\n' '模块核心未使用标准 Deflate 压缩' >&2
   exit 1
 }
+unzip -tq "$TEMP/output/module.zip"
 grep -E '^(Packed Size|CRC|Method) = ' "$TEMP/before.core" > "$TEMP/before.compression"
 grep -E '^(Packed Size|CRC|Method) = ' "$TEMP/core.list" > "$TEMP/after.compression"
 cmp "$TEMP/before.compression" "$TEMP/after.compression"

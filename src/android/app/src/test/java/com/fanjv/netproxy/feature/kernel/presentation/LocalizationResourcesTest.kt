@@ -20,7 +20,7 @@ class LocalizationResourcesTest {
         val formatArgument = Regex("%[0-9]+\\$[ds]|%%")
         val chinese = Regex("[\\u4e00-\\u9fff]")
         assertFalse(english.values.any { chinese.containsMatchIn(it) })
-        for (language in listOf("zh", "ru")) {
+        for (language in listOf("zh", "ru", "pt-rBR")) {
             val translated = resourceStrings(language)
             assertEquals(language, english.keys, translated.keys)
             for ((name, value) in english) {

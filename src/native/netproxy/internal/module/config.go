@@ -328,10 +328,19 @@ func applyConfigLocked(ctx context.Context, options Options, target, destination
 	}
 	candidatePath := candidate.Name()
 	defer os.Remove(candidatePath)
-	if err := candidate.Close(); err != nil {
+	if err := candidate.Chmod(0o600); err != nil {
+		_ = candidate.Close()
 		return "", err
 	}
-	if err := os.WriteFile(candidatePath, content, 0o600); err != nil {
+	if _, err := candidate.Write(content); err != nil {
+		_ = candidate.Close()
+		return "", err
+	}
+	if err := candidate.Sync(); err != nil {
+		_ = candidate.Close()
+		return "", err
+	}
+	if err := candidate.Close(); err != nil {
 		return "", err
 	}
 	var moduleConfig moduleconfig.ModuleConfig

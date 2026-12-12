@@ -7,7 +7,12 @@
 #######################################
 
 SKIPUNZIP=1
+OLD_UMASK="$(umask)"
 umask 077
+
+sh_quote() {
+  printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\''/g")"
+}
 readonly MODULE_ID=netproxy
 readonly CONFIG_ENTRIES="config/module.json config/inbound/inbound.json config/singbox/config.json config/singbox/rules/local"
 # 覆盖用户数据前留一份安装包模板，空的配置分区用它恢复。
@@ -252,9 +257,9 @@ stop_proxy_if_running() {
 restore_live_service() {
   [ "$SERVICE_STOPPED" = true ] || return 0
   local result=0
-  su -c "\"$LIVE_DIR/bin/netproxyctl\" __internal worker start --module-dir \"$LIVE_DIR\"" >/dev/null 2>&1 || result=1
+  su -c "$(sh_quote "$LIVE_DIR/bin/netproxyctl") __internal worker start --module-dir $(sh_quote "$LIVE_DIR")" >/dev/null 2>&1 || result=1
   if [ "$PROXY_WAS_RUNNING" = true ]; then
-    su -c "\"$LIVE_DIR/netproxyctl\" service start" >/dev/null 2>&1 || result=1
+    su -c "$(sh_quote "$LIVE_DIR/netproxyctl") service start" >/dev/null 2>&1 || result=1
   fi
   return "$result"
 }
@@ -295,6 +300,7 @@ persistent_entries() {
 rollback_snapshot() {
   local snapshot="$1" entry failed=0
   while IFS= read -r entry; do
+    [ -n "$entry" ] || continue
     rm -rf "$MODPATH/$entry" || { failed=1; continue; }
     [ ! -e "$snapshot/previous/$entry" ] \
       || mv "$snapshot/previous/$entry" "$MODPATH/$entry" || failed=1
@@ -472,12 +478,12 @@ commit_hot_update() {
   if ! (INSTALL_TMP="$template_tmp" backup_package_configs) \
     || ! copy_user_data_locked \
     || ! (INSTALL_TMP="$template_tmp" repair_empty_config) \
+    || ! NETPROXY_MODULE_DIR="$MODPATH" "$MODPATH/bin/netproxyctl" api init >/dev/null 2>&1 \
     || ! set_permissions; then
     rm -rf "$template_tmp"
     return 1
   fi
   rm -rf "$template_tmp"
-  NETPROXY_MODULE_DIR="$MODPATH" "$MODPATH/bin/netproxyctl" api init >/dev/null 2>&1 || return 1
   rm -f "$MODPATH/data"/.catalog.netproxy-*.lock || return 1
   # 等待中的 Go 命令必须继续使用原来的锁，而不是目录切换后的第二个锁。
   if has_existing_user_data; then
@@ -530,7 +536,7 @@ apply_hot_update() {
 schedule_hot_update() {
   command -v su >/dev/null 2>&1 || return 1
   # stdin 持有脚本内容，安装器删除 customize.sh 或临时目录不影响后台提交。
-  (launch_detached_root_shell -c "/system/bin/sh -s -- --apply-update '$$' '$MODPATH' '$LIVE_DIR' '$INSTALL_MODE'" \
+  (launch_detached_root_shell -c "/system/bin/sh -s -- --apply-update $(sh_quote "$$") $(sh_quote "$MODPATH") $(sh_quote "$LIVE_DIR") $(sh_quote "$INSTALL_MODE")" \
     < "$MODPATH/customize.sh") >/dev/null 2>&1 &
 }
 
@@ -561,6 +567,7 @@ finish_install() {
   trap - EXIT HUP INT TERM
   stop_key_listener
   [ ! -d "${INSTALL_TMP:-}" ] || rm -rf "$INSTALL_TMP"
+  [ -z "${OLD_UMASK:-}" ] || umask "$OLD_UMASK"
   return "$result"
 }
 
@@ -573,7 +580,7 @@ if [ "$BACKGROUND" = true ]; then
   exit 0
 fi
 
-INSTALL_TMP="$(mktemp -d "$TMPDIR/netproxy-install.XXXXXX")" || exit 1
+INSTALL_TMP="$(mktemp -d "${TMPDIR:-/dev/tmp}/netproxy-install.XXXXXX")" || exit 1
 trap finish_install EXIT
 trap 'exit 1' HUP INT TERM
 
@@ -596,13 +603,14 @@ backup_package_configs || { print_error "安装包配置备份失败"; exit 1; }
 install_bundled_manager || { print_error "管理器安装步骤失败"; exit 1; }
 print_title "安装模块"
 ui_print "  安装完成前请勿修改模块配置、节点或订阅"
-synchronize_user_data && repair_empty_config && set_permissions \
-  || { print_error "保留用户数据、恢复空配置或权限设置失败"; exit 1; }
+synchronize_user_data && repair_empty_config \
+  || { print_error "保留用户数据或恢复空配置失败"; exit 1; }
 NETPROXY_MODULE_DIR="$MODPATH" "$MODPATH/bin/netproxyctl" api init > "$INSTALL_TMP/api.log" 2>&1 \
-  || { print_error "管理接口凭据初始化失败，未替换当前模块"; exit 1; }
+  || { print_error "管理接口凭据初始化失败，未替换当前模块"; while IFS= read -r line; do ui_print "  $line"; done < "$INSTALL_TMP/api.log"; exit 1; }
+set_permissions || { print_error "权限设置失败，未替换当前模块"; exit 1; }
 if [ "${BOOTMODE:-false}" = true ]; then
   NETPROXY_MODULE_DIR="$MODPATH" "$MODPATH/bin/netproxyctl" config check > "$INSTALL_TMP/check.log" 2>&1 \
-    || { print_error "配置检查失败，未替换当前模块；请检查安装模式与当前配置"; exit 1; }
+    || { print_error "配置检查失败，未替换当前模块；请检查安装模式与当前配置"; while IFS= read -r line; do ui_print "  $line"; done < "$INSTALL_TMP/check.log"; exit 1; }
   print_ok "模块配置检查通过"
 fi
 

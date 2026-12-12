@@ -38,19 +38,16 @@ internal class SettingsViewModel(
         if (visible) refresh()
     }
 
-    fun ensureLoaded() {
-        if (!state.value.hasLoaded) refresh()
-    }
-
     fun refresh() {
         if (state.value.isLoading || state.value.isSaving || state.value.hasPendingWifi || state.value.requiresReload) return
-        mutableState.value = state.value.copy(isLoading = true, error = "")
+        mutableState.update { it.copy(isLoading = true, error = "") }
         refreshJob = viewModelScope.launch {
             try {
-                mutableState.value = readSettings()
+                val loaded = readSettings()
+                mutableState.update { loaded }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
-                mutableState.value = state.value.copy(isLoading = false, error = error.userMessage())
+                mutableState.update { it.copy(isLoading = false, error = error.userMessage()) }
             }
         }
     }
@@ -114,7 +111,6 @@ internal class SettingsViewModel(
                 mutableState.update { it.copy(isSavingAutoStart = false) }
             }
         }, onFailure = { error ->
-            autoStartSnapshot = null
             mutableState.update { it.copy(error = error.userMessage()) }
         })
     }

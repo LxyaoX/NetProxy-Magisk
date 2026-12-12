@@ -22,7 +22,6 @@ import (
 )
 
 const (
-	defaultInterval = 24 * time.Hour
 	minimumInterval = 15 * time.Minute
 	maxHistory      = 20
 	cancelPoll      = 100 * time.Millisecond

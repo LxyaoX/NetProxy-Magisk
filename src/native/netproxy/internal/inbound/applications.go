@@ -139,7 +139,7 @@ func resolvePackageUIDs(refs []PackageRef, list func(uint32) (map[string]uint32,
 }
 
 func listPackageUIDs(ctx context.Context, userID uint32) (map[string]uint32, error) {
-	command := exec.CommandContext(ctx, "cmd", "package", "list", "packages", "--user", strconv.FormatUint(uint64(userID), 10), "-U")
+	command := exec.CommandContext(ctx, "/system/bin/cmd", "package", "list", "packages", "--user", strconv.FormatUint(uint64(userID), 10), "-U")
 	var stderr strings.Builder
 	command.Stderr = &stderr
 	output, err := command.Output()

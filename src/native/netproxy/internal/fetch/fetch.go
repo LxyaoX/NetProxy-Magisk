@@ -107,7 +107,7 @@ func Subscription(ctx context.Context, request Request) (Response, error) {
 		request.UserAgent = defaultUserAgent
 	}
 	transport := &http.Transport{
-		Proxy:                 http.ProxyFromEnvironment,
+		Proxy:                 nil,
 		DialContext:           DialContext,
 		ForceAttemptHTTP2:     true,
 		MaxIdleConns:          16,

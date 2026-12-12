@@ -642,29 +642,36 @@ func validateOptions(options Options) error {
 }
 
 func acquirePID(path string) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	// 先在临时目录写入 pid，再原子重命名为 lock 目录，消除 Mkdir 与 WriteFile 之间的 TOCTOU 窗口。
+	staging, err := os.MkdirTemp(dir, ".worker-lock-")
+	if err != nil {
+		return err
+	}
+	staged := true
+	defer func() {
+		if staged {
+			_ = os.RemoveAll(staging)
+		}
+	}()
+	if err := os.WriteFile(filepath.Join(staging, "pid"), []byte(fmt.Sprintf("%d\n", os.Getpid())), 0o600); err != nil {
 		return err
 	}
 	lock := path + ".lock"
-	if err := os.Mkdir(lock, 0o700); err != nil {
-		if os.IsExist(err) {
-			owner := readPID(filepath.Join(lock, "pid"))
-			if owner > 0 && workerProcessPID(owner) {
-				return errors.New("后台 Worker 已在运行")
-			}
-			_ = os.RemoveAll(lock)
-			if err = os.Mkdir(lock, 0o700); err != nil {
-				return err
-			}
+	if err := os.Rename(staging, lock); err != nil {
+		owner := readPID(filepath.Join(lock, "pid"))
+		if owner > 0 && workerProcessPID(owner) {
+			return errors.New("后台 Worker 已在运行")
 		}
-		if !os.IsExist(err) && err != nil {
+		_ = os.RemoveAll(lock)
+		if err = os.Rename(staging, lock); err != nil {
 			return err
 		}
 	}
-	if err := os.WriteFile(filepath.Join(lock, "pid"), []byte(fmt.Sprintf("%d\n", os.Getpid())), 0o600); err != nil {
-		_ = os.RemoveAll(lock)
-		return err
-	}
+	staged = false
 	if pid := readPID(path); pid > 0 && pid != os.Getpid() && workerProcessPID(pid) {
 		_ = os.RemoveAll(lock)
 		return fmt.Errorf("后台 Worker 已在运行: %d", pid)

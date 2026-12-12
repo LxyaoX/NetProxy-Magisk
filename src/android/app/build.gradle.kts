@@ -72,7 +72,7 @@ android {
 
     androidResources {
         generateLocaleConfig = true
-        localeFilters += listOf("en", "zh", "ru")
+        localeFilters += listOf("en", "zh", "ru", "pt-rBR")
     }
 
     lint {

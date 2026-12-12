@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { pathToFileURL } from 'node:url'
 
 export function checkEbpfSchema(schema) {
   const definitions = schema.$defs
@@ -29,11 +30,13 @@ export function checkEbpfSchema(schema) {
       assert.ok(properties?.[key], name + ' 缺少字段: ' + key)
     }
     assert.equal(properties.enabled.type, 'boolean', name + ' enabled 必须是布尔值')
-    assert.deepEqual(properties.data_plane.enum.toSorted(),
+    assert.deepEqual([...properties.data_plane.enum].sort(),
       (field === 'local' ? ['cgroup', 'socket_assign'] : ['packet_rewrite', 'socket_assign']), name + ' 数据平面不匹配')
-    assert.deepEqual(properties.dns_mode.enum.toSorted(), ['hijack', 'off', 'respect_policy'], name + ' DNS 模式不匹配')
+    assert.deepEqual([...properties.dns_mode.enum].sort(), ['hijack', 'off', 'respect_policy'], name + ' DNS 模式不匹配')
   }
   assert.equal(definitions.EBPFSharedOptions.properties.default_interface.type, 'boolean', 'shared default_interface 必须是布尔值')
 }
 
-if (import.meta.main) checkEbpfSchema(JSON.parse(readFileSync(process.argv[2], 'utf8')))
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  checkEbpfSchema(JSON.parse(readFileSync(process.argv[2], 'utf8')))
+}

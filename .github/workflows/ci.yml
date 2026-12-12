@@ -93,7 +93,6 @@ jobs:
         run: |
           echo "TIMESTAMP=$(TZ='Asia/Shanghai' date +'%Y-%m-%d %H:%M:%S')" >> "$GITHUB_ENV"
           echo "SHORT_HASH=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
-          echo "COMMIT_MESSAGE=$(git log -1 --format=%s "$GITHUB_SHA")" >> "$GITHUB_ENV"
 
       - name: 生成开发包自更新清单
         run: |
@@ -125,14 +124,14 @@ jobs:
             echo
             # 说明正文上限 125000 字符；没有 v* tag 时 git log 会倒出整段历史，必须限量。
             if [ -n "$base_tag" ]; then
-              git log -n 40 --first-parent --pretty=format:"- %s ([%h](${{ github.server_url }}/${{ github.repository }}/commit/%H))" "$base_tag..$GITHUB_SHA"
+              git log -n 40 --first-parent --pretty=format:"- %s ([%h](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/%H))" "$base_tag..$GITHUB_SHA"
               echo
               echo
-              echo "完整对比: ${{ github.server_url }}/${{ github.repository }}/compare/${base_tag}...nightly"
+              echo "完整对比: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/compare/${base_tag}...nightly"
             else
               echo "尚无 \`v*\` tag，仅列出最近 40 条提交。"
               echo
-              git log -n 40 --first-parent --pretty=format:"- %s ([%h](${{ github.server_url }}/${{ github.repository }}/commit/%H))" "$GITHUB_SHA"
+              git log -n 40 --first-parent --pretty=format:"- %s ([%h](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/%H))" "$GITHUB_SHA"
               echo
             fi
           } > "$notes_file"

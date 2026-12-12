@@ -7,14 +7,18 @@
 set -eu
 
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
-BUILD_DIR="${NETPROXY_CI_BUILD_DIR:-$ROOT/.agents/runs/ci-$$}"
+if [ -n "${NETPROXY_CI_BUILD_DIR:-}" ]; then
+  BUILD_DIR="$NETPROXY_CI_BUILD_DIR"
+  mkdir -p "$BUILD_DIR"
+else
+  BUILD_DIR="$(mktemp -d)"
+  trap 'rm -rf "$BUILD_DIR"' EXIT HUP INT TERM
+fi
 NATIVE_DIR="$ROOT/src/native/netproxy"
 HOST_BIN="$BUILD_DIR/netproxyctl"
 if [ "$(go env GOOS)" = windows ]; then
   HOST_BIN="$HOST_BIN.exe"
 fi
-
-mkdir -p "$BUILD_DIR"
 
 #######################################
 # 构建主机测试程序与 Android arm64 产物

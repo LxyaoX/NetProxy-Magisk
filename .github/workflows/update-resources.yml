@@ -118,6 +118,7 @@ jobs:
           CGO_ENABLED: '0'
           GOOS: android
           GOARCH: arm64
+          SING_BOX_REPO: ${{ steps.singbox_check.outputs.repo }}
           SING_BOX_TARGET: ${{ steps.singbox_check.outputs.target }}
           CURRENT_VERSION: ${{ steps.singbox_check.outputs.current_version }}
           LATEST_VERSION: ${{ steps.singbox_check.outputs.latest_version }}
@@ -154,17 +155,17 @@ jobs:
           mv "$tmpjson" .github/resources.json
           new_size="$(stat -c '%s' "$SING_BOX_TARGET")"
           binary_sha256="$(sha256sum "$SING_BOX_TARGET" | cut -d ' ' -f 1)"
-          release_json="$(gh api "repos/${{ steps.singbox_check.outputs.repo }}/releases/tags/${LATEST_VERSION}" 2>/dev/null || printf '{}')"
+          release_json="$(gh api "repos/${SING_BOX_REPO}/releases/tags/${LATEST_VERSION}" 2>/dev/null || printf '{}')"
           release_url="$(jq -r '.html_url // empty' <<< "$release_json")"
           release_notes="$(jq -r '.body // empty' <<< "$release_json")"
           published_at="$(jq -r '.published_at // empty' <<< "$release_json")"
           current_ref="${CURRENT_VERSION##*-next.}"
-          compare_url="https://github.com/${{ steps.singbox_check.outputs.repo }}/compare/${current_ref}...${LATEST_VERSION}"
+          compare_url="https://github.com/${SING_BOX_REPO}/compare/${current_ref}...${LATEST_VERSION}"
           build_tags="$(jq -c '.singBox.buildTags' .github/resources.json)"
 
           jq -n \
             --arg name "sing-box 内核" \
-            --arg repo "${{ steps.singbox_check.outputs.repo }}" \
+            --arg repo "$SING_BOX_REPO" \
             --arg path "$SING_BOX_TARGET" \
             --arg currentVersion "$CURRENT_VERSION" \
             --arg latestVersion "$LATEST_VERSION" \
@@ -568,7 +569,7 @@ jobs:
             grep -RhoE \
               --include='*.yml' \
               --include='*.yaml' \
-              'uses:[[:space:]]+[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+@v[0-9]+' \
+              'uses:[[:space:]]+[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(/[A-Za-z0-9_./-]+)?@v[0-9]+' \
               .github | sed -E 's/^uses:[[:space:]]+//' | sort -u || true
           )"
 
@@ -576,13 +577,14 @@ jobs:
             [ -n "$spec" ] || continue
 
             action="${spec%@*}"
+            action_repo="$(printf '%s' "$action" | cut -d/ -f1-2)"
             current="${spec##*@}"
             current_number="${current#v}"
 
-            release_json="$(gh api "repos/${action}/releases/latest" 2>/dev/null || printf '{}')"
+            release_json="$(gh api "repos/${action_repo}/releases/latest" 2>/dev/null || printf '{}')"
             latest="$(jq -r '.tag_name // empty' <<< "$release_json")"
             if [ -z "$latest" ]; then
-              latest="$(gh api --paginate "repos/${action}/tags?per_page=100" --jq '.[].name' 2>/dev/null |
+              latest="$(gh api --paginate "repos/${action_repo}/tags?per_page=100" --jq '.[].name' 2>/dev/null |
                 grep -E '^v[0-9]+([.][0-9]+){0,2}$' |
                 sort -V |
                 tail -n 1 ||

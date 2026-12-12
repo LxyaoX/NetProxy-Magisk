@@ -10,23 +10,28 @@ internal class SubscriptionRepository(private val client: ModuleApiClient) {
     fun observe() = client.observe(setOf("subscriptions")).map { result -> result.mapCatching { events ->
         events.getValue("subscriptions").decode<List<CatalogGroupSummary>>()
     } }
-    suspend fun details(id: String): CatalogNodeGroup = client.read("/subscriptions/$id")
-    suspend fun readEditor(id: String): SubscriptionEditorState = client.read("/subscriptions/$id", mapOf("private" to "true"))
+    private fun subscriptionPath(id: String, suffix: String = ""): String {
+        require(id.isNotEmpty() && !id.contains('/') && id != "." && id != "..")
+        return "/subscriptions/$id$suffix"
+    }
+
+    suspend fun details(id: String): CatalogNodeGroup = client.read(subscriptionPath(id))
+    suspend fun readEditor(id: String): SubscriptionEditorState = client.read(subscriptionPath(id), mapOf("private" to "true"))
 
     suspend fun add(draft: SubscriptionDraft): JsonElement = client.post("/subscriptions", draft.document()
         .let { if (draft.name.isBlank()) JsonObject(it - "name") else it }).data
 
     suspend fun edit(id: String, original: SubscriptionEditorState, updated: SubscriptionDraft): JsonElement {
         val changes = subscriptionEditBody(original, updated)
-        return if (changes.isEmpty()) JsonObject(emptyMap()) else client.put("/subscriptions/$id", changes).data
+        return if (changes.isEmpty()) JsonObject(emptyMap()) else client.put(subscriptionPath(id), changes).data
     }
 
-    suspend fun update(id: String) { client.post("/subscriptions/$id/update") }
+    suspend fun update(id: String) { client.post(subscriptionPath(id, "/update")) }
     suspend fun updateAll() { client.post("/subscriptions/update-all") }
     suspend fun remove(id: String, replacementGroupId: String = "") {
-        client.delete("/subscriptions/$id", if (replacementGroupId.isBlank()) emptyMap() else mapOf("replacement_group_id" to replacementGroupId))
+        client.delete(subscriptionPath(id), if (replacementGroupId.isBlank()) emptyMap() else mapOf("replacement_group_id" to replacementGroupId))
     }
-    suspend fun history(id: String): List<SubscriptionHistoryEntry> = client.read("/subscriptions/$id/history")
+    suspend fun history(id: String): List<SubscriptionHistoryEntry> = client.read(subscriptionPath(id, "/history"))
 }
 
 internal fun subscriptionEditBody(original: SubscriptionEditorState, updated: SubscriptionDraft): JsonObject {

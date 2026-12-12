@@ -9,13 +9,12 @@ set -eu
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 SCRIPT="$ROOT/.github/scripts/extract-release-notes.mjs"
 CHANGELOG="$ROOT/docs/changelog.md"
-TMP_DIR="$ROOT/.agents/runs/release-notes-test.$$"
+TMP_DIR="$(mktemp -d)"
 
 cleanup() {
   rm -rf "$TMP_DIR"
 }
 trap cleanup EXIT HUP INT TERM
-mkdir -p "$TMP_DIR"
 
 node "$SCRIPT" "$CHANGELOG" "v8.8.0" "$TMP_DIR/8.8.0.md" "$ROOT/docs/changelog-en.md"
 grep -Fq '## 版本 8.8.0' "$TMP_DIR/8.8.0.md"
