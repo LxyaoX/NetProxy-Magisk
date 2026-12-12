@@ -10,7 +10,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.fanjv.netproxy.R
-import top.yukonga.miuix.kmp.basic.Card
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import com.fanjv.netproxy.core.ui.component.AppContentCard
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import com.fanjv.netproxy.core.ui.component.AppDropdown as OverlayDropdownPreference
 
@@ -33,7 +38,7 @@ internal fun TransportSection(
             text = stringResource(R.string.transport_settings),
             insideMargin = PaddingValues(start = 26.dp, top = 8.dp, bottom = 8.dp, end = 26.dp)
         )
-        Card(
+        AppContentCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp)
@@ -46,21 +51,31 @@ internal fun TransportSection(
                 onSelectedIndexChange = { index -> onTransportTypeChange(types[index]) }
             )
         }
-        if (transportType in setOf("ws", "httpupgrade", "http", "h2")) {
-            EditorField(
-                value = path,
-                label = stringResource(R.string.path_default),
-                onValueChange = onPathChange,
-                onImeDone = onImeDone
-            )
-            EditorField(
-                value = host,
-                label = stringResource(R.string.domain_name_host),
-                onValueChange = onHostChange,
-                onImeDone = onImeDone
-            )
+        AnimatedVisibility(
+            visible = transportType in setOf("ws", "httpupgrade", "http", "h2"),
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut(),
+        ) {
+            Column {
+                EditorField(
+                    value = path,
+                    label = stringResource(R.string.path_default),
+                    onValueChange = onPathChange,
+                    onImeDone = onImeDone
+                )
+                EditorField(
+                    value = host,
+                    label = stringResource(R.string.domain_name_host),
+                    onValueChange = onHostChange,
+                    onImeDone = onImeDone
+                )
+            }
         }
-        if (transportType == "grpc") {
+        AnimatedVisibility(
+            visible = transportType == "grpc",
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut(),
+        ) {
             EditorField(
                 value = serviceName,
                 label = stringResource(R.string.service_name),

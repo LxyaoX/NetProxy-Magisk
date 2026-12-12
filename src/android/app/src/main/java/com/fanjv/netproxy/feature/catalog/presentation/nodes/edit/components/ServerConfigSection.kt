@@ -13,7 +13,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.fanjv.netproxy.R
-import top.yukonga.miuix.kmp.basic.Card
+import com.fanjv.netproxy.core.ui.component.AppContentCard
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.TextField
 import com.fanjv.netproxy.core.ui.component.AppDropdown as OverlayDropdownPreference
@@ -175,7 +175,7 @@ internal fun ServerConfigSection(
                 }
                 Column {
                     val flowOptions = listOf("none", "xtls-rprx-vision")
-                    Card(
+                    AppContentCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp)
@@ -209,7 +209,7 @@ internal fun ServerConfigSection(
                 Column {
                     val vmessSecurities =
                         listOf("auto", "none", "zero", "aes-128-gcm", "chacha20-poly1305")
-                    Card(
+                    AppContentCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp)
@@ -255,7 +255,7 @@ internal fun ServerConfigSection(
                         "2022-blake3-aes-256-gcm",
                         "2022-blake3-chacha20-poly1305"
                     )
-                    Card(
+                    AppContentCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp)
@@ -381,7 +381,7 @@ internal fun ServerConfigSection(
                 }
                 Column {
                     val obfsTypeList = listOf("none", "salamander")
-                    Card(
+                    AppContentCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp)
@@ -481,7 +481,7 @@ internal fun ServerConfigSection(
                 Column {
                     val ccOptions = listOf("cubic", "bbr", "new_reno")
                     val urmOptions = listOf("quic", "native")
-                    Card(
+                    AppContentCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp)

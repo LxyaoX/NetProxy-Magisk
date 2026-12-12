@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
@@ -603,8 +604,8 @@ private fun LogBadge(text: String, tone: LogBadgeTone, modifier: Modifier = Modi
     val (backgroundColor, textColor) = logBadgeColors(tone)
     Box(
         modifier = modifier
-            .background(backgroundColor, RoundedCornerShape(6.dp))
-            .padding(horizontal = 6.dp, vertical = 2.dp)
+            .background(backgroundColor, CircleShape)
+            .padding(horizontal = 7.dp, vertical = 2.dp)
     ) {
         Text(
             text = text,
@@ -647,12 +648,12 @@ fun OutboundFlowView(flow: OutboundFlow) {
             .fillMaxWidth()
             .background(
                 MiuixTheme.colorScheme.surfaceContainer,
-                RoundedCornerShape(12.dp)
+                RoundedCornerShape(16.dp)
             )
             .border(
                 width = 0.5.dp,
-                color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f),
-                shape = RoundedCornerShape(12.dp),
+                color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.08f),
+                shape = RoundedCornerShape(16.dp),
             )
             .padding(10.dp)
     ) {

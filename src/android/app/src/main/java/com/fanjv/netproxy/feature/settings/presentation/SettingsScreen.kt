@@ -196,17 +196,17 @@ private fun SettingsIconBadge(icon: ImageVector) {
     Box(
         modifier = Modifier
             .padding(end = 10.dp)
-            .size(32.dp)
+            .size(34.dp)
             .background(
                 color = colorScheme.primary.copy(alpha = 0.12f),
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(12.dp),
             ),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(19.dp),
             tint = colorScheme.primary,
         )
     }

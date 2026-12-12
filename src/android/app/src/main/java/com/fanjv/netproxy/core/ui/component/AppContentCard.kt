@@ -34,7 +34,7 @@ internal fun AppContentCard(
     onLongPress: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val radius = cornerRadius + 4.dp
+    val radius = cornerRadius + 8.dp
     val surface = colorScheme.surfaceContainer
     val fill by animateColorAsState(
         targetValue = if (selected) colorScheme.primary.copy(alpha = 0.12f).compositeOver(surface) else surface,

@@ -10,7 +10,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.fanjv.netproxy.R
-import top.yukonga.miuix.kmp.basic.Card
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import com.fanjv.netproxy.core.ui.component.AppContentCard
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.TextField
 import com.fanjv.netproxy.core.ui.component.AppDropdown as OverlayDropdownPreference
@@ -56,7 +61,7 @@ internal fun TlsConfigSection(
             text = stringResource(R.string.security_tls_config_security),
             insideMargin = PaddingValues(start = 26.dp, top = 8.dp, bottom = 8.dp, end = 26.dp)
         )
-        Card(
+        AppContentCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp)
@@ -68,14 +73,19 @@ internal fun TlsConfigSection(
                 onCheckedChange = onEnabledChange
             )
         }
-        if (enabled) {
+        AnimatedVisibility(
+            visible = enabled,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut(),
+        ) {
+            Column {
             EditorField(
                 serverName,
                 stringResource(R.string.server_name),
                 onServerNameChange,
                 onImeDone
             )
-            Card(
+            AppContentCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp)
@@ -93,7 +103,7 @@ internal fun TlsConfigSection(
                 )
             }
             EditorField(alpn, alpnLabel, onAlpnChange, onImeDone)
-            Card(
+            AppContentCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp)
@@ -112,16 +122,22 @@ internal fun TlsConfigSection(
                     onCheckedChange = onRealityEnabledChange
                 )
             }
-            if (realityEnabled) {
-                EditorField(
-                    realityPublicKey,
-                    realityPublicKeyLabel,
-                    onRealityPublicKeyChange,
-                    onImeDone
-                )
-                EditorField(realityShortId, realityShortIdLabel, onRealityShortIdChange, onImeDone)
+            AnimatedVisibility(
+                visible = realityEnabled,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut(),
+            ) {
+                Column {
+                    EditorField(
+                        realityPublicKey,
+                        realityPublicKeyLabel,
+                        onRealityPublicKeyChange,
+                        onImeDone
+                    )
+                    EditorField(realityShortId, realityShortIdLabel, onRealityShortIdChange, onImeDone)
+                }
             }
-            Card(
+            AppContentCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp)
@@ -133,21 +149,28 @@ internal fun TlsConfigSection(
                     onCheckedChange = onEchEnabledChange
                 )
             }
-            if (echEnabled) {
-                TextField(
-                    value = echConfig,
-                    onValueChange = onEchConfigChange,
-                    label = echConfigLabel,
-                    minLines = 2,
-                    maxLines = 4,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 12.dp)
-                )
-                EditorField(
-                    echQueryServerName,
-                    echDnsServerNameLabel,
-                    onEchQueryServerNameChange,
-                    onImeDone
-                )
+            AnimatedVisibility(
+                visible = echEnabled,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut(),
+            ) {
+                Column {
+                    TextField(
+                        value = echConfig,
+                        onValueChange = onEchConfigChange,
+                        label = echConfigLabel,
+                        minLines = 2,
+                        maxLines = 4,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 12.dp)
+                    )
+                    EditorField(
+                        echQueryServerName,
+                        echDnsServerNameLabel,
+                        onEchQueryServerNameChange,
+                        onImeDone
+                    )
+                }
+            }
             }
         }
     }

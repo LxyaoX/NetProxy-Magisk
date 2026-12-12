@@ -4,6 +4,7 @@ import android.graphics.Canvas
 import android.graphics.drawable.Drawable
 import android.os.Build
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -313,11 +314,12 @@ private fun AboutContent(
                     Card(
                         modifier = Modifier
                             .padding(horizontal = 12.dp)
+                            .border(0.5.dp, colorScheme.onSurface.copy(alpha = 0.08f), RoundedCornerShape(24.dp))
                             .then(
                                 if (effectSupported) {
                                     Modifier.textureBlur(
                                         backdrop = backdrop,
-                                        shape = RoundedCornerShape(16.dp),
+                                        shape = RoundedCornerShape(24.dp),
                                         blurRadius = 60f,
                                         colors = BlurColors(blendColors = cardBlendColors),
                                         enabled = true,
@@ -326,6 +328,7 @@ private fun AboutContent(
                                     Modifier
                                 },
                             ),
+                        cornerRadius = 24.dp,
                         colors = CardDefaults.defaultColors(
                             if (effectSupported) Color.Transparent else colorScheme.surfaceContainer,
                             Color.Transparent,

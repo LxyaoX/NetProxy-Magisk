@@ -383,7 +383,6 @@ internal fun PolicyScreen(
 private fun PolicyGroupHeader(name: String, count: Int, expanded: Boolean, onClick: () -> Unit) {
     AppContentCard(
         modifier = Modifier.fillMaxWidth(),
-        cornerRadius = 16.dp,
         insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         onClick = onClick,
     ) {

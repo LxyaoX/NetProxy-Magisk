@@ -313,7 +313,7 @@ private fun ThemePreviewCard() {
     } else {
         9f / 20f
     }
-    val frame = RoundedCornerShape(18.dp)
+    val frame = RoundedCornerShape(24.dp)
     val surface = colorScheme.surface
     val card = colorScheme.surfaceContainer
     val edge = contentCardRim()
@@ -341,7 +341,7 @@ private fun ThemePreviewCard() {
         ) {
             fun silhouette(
                 left: Float, top: Float, width: Float, height: Float,
-                fill: Color = card, radius: Float = 0.052f, stroke: Boolean = true,
+                fill: Color = card, radius: Float = 0.072f, stroke: Boolean = true,
             ) {
                 val offset = Offset(size.width * left, size.height * top)
                 val dimensions = Size(size.width * width, size.height * height)

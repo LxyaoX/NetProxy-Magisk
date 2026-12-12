@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -130,16 +131,16 @@ fun StatusTag(
         modifier = modifier
             .background(
                 color = backgroundColor,
-                shape = RoundedCornerShape(6.dp)
+                shape = CircleShape
             )
     ) {
         Text(
-            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
             text = label,
             color = contentColor,
             style = MiuixTheme.textStyles.footnote2.copy(
-                fontSize = 9.sp,
-                fontWeight = FontWeight(750)
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold
             ),
             maxLines = 1,
             softWrap = false
@@ -156,7 +157,7 @@ fun WarningCard(
     onClick: (() -> Unit)? = null,
     action: (@Composable () -> Unit)? = null,
 ) {
-    val radius = CardDefaults.CornerRadius + 4.dp
+    val radius = CardDefaults.CornerRadius + 8.dp
     val rimColor = (if (isDynamicColor) colorScheme.error else Color(0xFFE84545)).copy(alpha = 0.22f)
     Card(
         modifier = modifier.border(0.5.dp, rimColor, RoundedCornerShape(radius)),

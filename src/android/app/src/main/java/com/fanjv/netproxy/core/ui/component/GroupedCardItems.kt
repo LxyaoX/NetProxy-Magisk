@@ -37,7 +37,7 @@ internal fun CardSegment(
     insidePadding: PaddingValues = PaddingValues(0.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val radius = cornerRadius + 4.dp
+    val radius = cornerRadius + 8.dp
     val topCornerRadius = if (isFirst) radius else 0.dp
     val bottomCornerRadius = if (isLast) radius else 0.dp
     val rim = Modifier.contentCardSegmentRim(radius, isFirst, isLast, contentCardRim())
@@ -108,9 +108,9 @@ fun LazyListScope.groupedCardSection(
         SmallTitle(
             text = title(),
             insideMargin = PaddingValues(
-                start = 14.dp,
+                start = 16.dp,
                 top = titleTopPadding,
-                end = 14.dp,
+                end = 16.dp,
                 bottom = 8.dp,
             ),
         )

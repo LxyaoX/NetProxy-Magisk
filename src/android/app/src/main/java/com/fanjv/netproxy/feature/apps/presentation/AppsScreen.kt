@@ -116,7 +116,7 @@ fun AppIcon(
     Box(
         modifier = modifier
             .requiredSize(40.dp)
-            .clip(RoundedCornerShape(10.dp)),
+            .clip(RoundedCornerShape(12.dp)),
         contentAlignment = androidx.compose.ui.Alignment.Center
     ) {
         if (icon != null) {

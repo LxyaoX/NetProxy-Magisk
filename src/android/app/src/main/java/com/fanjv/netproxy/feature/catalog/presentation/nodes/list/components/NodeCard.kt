@@ -56,9 +56,9 @@ internal fun NodeCard(
     onLongClick: (() -> Unit)? = null
 ) {
     val cornerRadius = when (itemSize) {
-        1 -> 12.dp
+        1 -> 10.dp
         2 -> 8.dp
-        else -> 16.dp
+        else -> 14.dp
     }
     val innerPadding = when (itemSize) {
         1 -> 12.dp

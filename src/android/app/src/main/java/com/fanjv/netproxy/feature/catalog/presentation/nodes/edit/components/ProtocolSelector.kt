@@ -6,7 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.fanjv.netproxy.R
-import top.yukonga.miuix.kmp.basic.Card
+import com.fanjv.netproxy.core.ui.component.AppContentCard
 import com.fanjv.netproxy.core.ui.component.AppDropdown as OverlayDropdownPreference
 
 /** 节点协议选择器。 */
@@ -17,7 +17,7 @@ internal fun ProtocolSelector(
     onProtocolSelected: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Card(
+    AppContentCard(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp)
