@@ -24,6 +24,9 @@ func (c *cli) logs(_ context.Context, args []string) error {
 	}
 	action := args[0]
 	positionals := flags.Args()
+	if len(positionals) > 1 {
+		return usageError("logs " + action + " 最多接受 1 个位置参数，选项（如 --lines/--format/--output）须放在位置参数之前")
+	}
 	kind := "service"
 	if len(positionals) > 0 {
 		kind = positionals[0]

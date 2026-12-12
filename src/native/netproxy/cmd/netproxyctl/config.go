@@ -23,6 +23,9 @@ func (c *cli) config(ctx context.Context, args []string) error {
 	positionals := flags.Args()
 	switch action {
 	case "list":
+		if len(positionals) != 0 {
+			return usageError("config list 不接受额外参数")
+		}
 		data, err := moduleapp.ListConfigs(options)
 		if err != nil {
 			return err
@@ -32,12 +35,18 @@ func (c *cli) config(ctx context.Context, args []string) error {
 		if len(positionals) == 0 {
 			return errors.New("config read 需要目标")
 		}
+		if len(positionals) != 1 {
+			return usageError("config read 仅接受 1 个目标参数，选项须放在目标之前")
+		}
 		data, err := moduleapp.ReadConfig(options, positionals[0])
 		if err != nil {
 			return err
 		}
 		writeJSON(os.Stdout, result{Schema: 1, OK: true, Code: "config.read", Message: "配置内容", Data: data})
 	case "check":
+		if len(positionals) != 0 {
+			return usageError("config check 不接受额外参数")
+		}
 		err := moduleapp.CheckService(ctx, options)
 		if err != nil {
 			return err
@@ -46,6 +55,9 @@ func (c *cli) config(ctx context.Context, args []string) error {
 	case "validate", "apply":
 		if len(positionals) < 2 {
 			return errors.New("config 操作需要目标和内容文件")
+		}
+		if len(positionals) != 2 {
+			return usageError("config " + action + " 仅接受目标和内容文件 2 个参数，选项（如 --revision）须放在位置参数之前")
 		}
 		savedRevision, err := moduleapp.ApplyConfig(ctx, options, positionals[0], positionals[1], action == "validate", *revision)
 		if err != nil {

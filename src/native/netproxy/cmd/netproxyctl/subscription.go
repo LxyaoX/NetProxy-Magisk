@@ -40,6 +40,9 @@ func (c *cli) subscription(ctx context.Context, args []string) error {
 	options := c.options
 	positionals := flags.Args()
 	if action == "list" {
+		if len(positionals) != 0 {
+			return usageError("sub list 不接受额外参数")
+		}
 		groups, err := catalog.Scan(ctx, catalog.ScanOptions{Root: options.CatalogRoot, Type: "subscription", ProgressDir: options.ProgressDir, WithNodes: false})
 		if err != nil {
 			return err
@@ -52,6 +55,9 @@ func (c *cli) subscription(ctx context.Context, args []string) error {
 		return nil
 	}
 	if action == "add" {
+		if len(positionals) > 2 || (*urlValue != "" && len(positionals) > 0) {
+			return usageError("sub add 参数过多，选项须放在位置参数之前")
+		}
 		if len(positionals) > 0 && *urlValue == "" {
 			*urlValue = positionals[len(positionals)-1]
 			if len(positionals) > 1 && *name == "" {
@@ -80,6 +86,9 @@ func (c *cli) subscription(ctx context.Context, args []string) error {
 		if len(positionals) == 0 {
 			return errors.New("sub update 需要订阅")
 		}
+		if len(positionals) != 1 {
+			return usageError("sub update 仅接受 1 个订阅参数")
+		}
 		updated, err := moduleapp.UpdateSubscription(ctx, options, positionals[0])
 		if err != nil {
 			return err
@@ -90,6 +99,9 @@ func (c *cli) subscription(ctx context.Context, args []string) error {
 	if action == "edit" {
 		if len(positionals) == 0 {
 			return errors.New("sub edit 需要订阅")
+		}
+		if len(positionals) != 1 {
+			return usageError("sub edit 仅接受 1 个订阅参数，选项（如 --url/--name）须放在订阅 ID 之前")
 		}
 		var headers *map[string]string
 		if *headersFile != "" {
@@ -150,6 +162,9 @@ func (c *cli) subscription(ctx context.Context, args []string) error {
 		return nil
 	}
 	if action == "update-all" {
+		if len(positionals) != 0 {
+			return usageError("sub update-all 不接受额外参数")
+		}
 		summary, err := moduleapp.UpdateAllSubscriptions(ctx, options)
 		if err != nil {
 			return err
@@ -176,6 +191,9 @@ func (c *cli) subscription(ctx context.Context, args []string) error {
 	if action == "cancel" {
 		if len(positionals) == 0 {
 			return errors.New("sub cancel 需要订阅")
+		}
+		if len(positionals) != 1 {
+			return usageError("sub cancel 仅接受 1 个订阅参数")
 		}
 		id, err := catalog.ResolveGroup(ctx, options.CatalogRoot, positionals[0])
 		if err != nil {

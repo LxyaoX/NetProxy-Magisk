@@ -162,31 +162,45 @@ internal fun SingBoxJsonEditScreen(
     val usesRootSchema = document?.category != SingBoxDocumentCategory.LocalRule &&
             !documentId.startsWith("singbox/rules/local/")
 
+    val effectiveSaving = isSaving || (configState.isSavingDocument && configState.activeDocumentId == documentId)
+
     LaunchedEffect(documentId) {
         if (configState.documents.isEmpty()) viewModel.refreshDocuments()
-        viewModel.openDocument(documentId)
+        if (!hasLoaded && !configState.isSavingDocument) {
+            viewModel.openDocument(documentId)
+        }
     }
 
     LaunchedEffect(
         configState.activeDocumentId,
         configState.activeDocumentContent,
+        configState.activeDocumentRevision,
         configState.isLoadingDocument,
+        configState.isSavingDocument,
         configState.documentLoadError,
         documentId,
     ) {
-        if (hasLoaded) return@LaunchedEffect
         if (configState.activeDocumentId != documentId || configState.isLoadingDocument ||
-            configState.documentLoadError
+            configState.isSavingDocument || configState.documentLoadError
         ) return@LaunchedEffect
-        controller.setDocument(configState.activeDocumentContent)
-        documentRevision = configState.activeDocumentRevision
-        hasLoaded = true
+        if (!hasLoaded) {
+            controller.setDocument(configState.activeDocumentContent)
+            documentRevision = configState.activeDocumentRevision
+            hasLoaded = true
+        } else if (configState.activeDocumentRevision.isNotEmpty() &&
+            configState.activeDocumentRevision != documentRevision &&
+            configState.activeDocumentContent == controller.getText()
+        ) {
+            // 配置变更期间在途保存完成时，同步最新 revision 并清除修改标记。
+            documentRevision = configState.activeDocumentRevision
+            controller.markSaved(controller.documentVersion)
+        }
     }
 
     val formatError = stringResource(R.string.json_format_error)
     val savedMessage = stringResource(R.string.json_saved)
     val canSave = isEditable && hasLoaded && documentRevision.isNotEmpty() && controller.isModified &&
-            !controller.isComposing && !isSaving
+            !controller.isComposing && !effectiveSaving
 
     val documentVersion = controller.documentVersion
     LaunchedEffect(documentVersion) {

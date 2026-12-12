@@ -18,6 +18,8 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -278,11 +280,27 @@ internal fun SubscriptionEditorScreen(
                     )
                 }
                 item {
+                    var timeoutText by remember(state.id) {
+                        mutableStateOf(draft.timeoutSeconds.toString())
+                    }
+                    LaunchedEffect(draft.timeoutSeconds) {
+                        if (draft.timeoutSeconds != timeoutText.toIntOrNull() &&
+                            !(timeoutText.isEmpty() && draft.timeoutSeconds == 0)
+                        ) {
+                            timeoutText = draft.timeoutSeconds.toString()
+                        }
+                    }
                     TextField(
-                        value = draft.timeoutSeconds.toString(),
+                        value = timeoutText,
                         onValueChange = { value ->
-                            value.toIntOrNull()?.let { seconds ->
-                                viewModel.update { it.copy(timeoutSeconds = seconds) }
+                            if (value.isEmpty()) {
+                                timeoutText = ""
+                                viewModel.update { it.copy(timeoutSeconds = 0) }
+                            } else if (value.all(Char::isDigit)) {
+                                value.toIntOrNull()?.let { seconds ->
+                                    timeoutText = value
+                                    viewModel.update { it.copy(timeoutSeconds = seconds) }
+                                }
                             }
                         },
                         label = stringResource(R.string.subscription_editor_timeout),

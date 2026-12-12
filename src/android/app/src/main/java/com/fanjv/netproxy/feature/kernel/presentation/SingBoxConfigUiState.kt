@@ -11,5 +11,6 @@ data class SingBoxConfigUiState(
     val activeDocumentContent: String = "",
     val activeDocumentRevision: String = "",
     val isLoadingDocument: Boolean = false,
+    val isSavingDocument: Boolean = false,
     val documentLoadError: Boolean = false
 )

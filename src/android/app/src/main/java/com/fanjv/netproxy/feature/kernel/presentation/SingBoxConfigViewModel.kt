@@ -123,8 +123,9 @@ internal class SingBoxConfigViewModel(
     ) {
         val request = ++documentRequest
         documentJob?.cancel()
-        _state.update { it.copy(isLoadingDocument = false) }
+        _state.update { it.copy(isLoadingDocument = false, isSavingDocument = true) }
         viewModelScope.launch {
+            try {
             val result = runCatching {
                 saveMutex.withLock {
                     ensureActive()
@@ -145,6 +146,7 @@ internal class SingBoxConfigViewModel(
                             activeDocumentContent = content,
                             activeDocumentRevision = revision,
                             isLoadingDocument = false,
+                            isSavingDocument = false,
                             documentLoadError = false
                         )
                     }
@@ -161,6 +163,11 @@ internal class SingBoxConfigViewModel(
                         )
                     )
                 }
+            } finally {
+                if (request == documentRequest) {
+                    _state.update { it.copy(isSavingDocument = false) }
+                }
+            }
         }
     }
 

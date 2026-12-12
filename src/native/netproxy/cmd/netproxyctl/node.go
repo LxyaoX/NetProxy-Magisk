@@ -5,6 +5,7 @@ import (
 	"encoding/json/jsontext"
 	"errors"
 	"os"
+	"strings"
 
 	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/catalog"
 	moduleapp "github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/module"
@@ -37,6 +38,9 @@ func (c *cli) node(ctx context.Context, args []string) error {
 	}
 	switch action {
 	case "list":
+		if len(positionals) > 1 {
+			return usageError("node list 最多接受 1 个分组参数")
+		}
 		groups, err := service.ReadNodes(ctx, control, first(positionals))
 		if err != nil {
 			return err
@@ -44,8 +48,14 @@ func (c *cli) node(ctx context.Context, args []string) error {
 		writeJSON(os.Stdout, result{Schema: 1, OK: true, Code: "node.list", Message: "节点列表", Data: groups})
 		return nil
 	case "show":
+		if len(positionals) != 1 {
+			return usageError("node show 仅接受 1 个分组参数")
+		}
 		return c.catalogSnapshot(ctx, positionals[0], true)
 	case "get", "export":
+		if len(positionals) != 1 {
+			return usageError("node " + action + " 仅接受 1 个节点引用参数")
+		}
 		group, tag, ok := splitReference(first(positionals))
 		if !ok {
 			return &resultError{Code: "node.ref_invalid", Message: "节点引用格式应为 <group-id>/<tag>", Status: 2}
@@ -68,8 +78,14 @@ func (c *cli) node(ctx context.Context, args []string) error {
 		}
 		writeJSON(os.Stdout, result{Schema: 1, OK: true, Code: "node.loaded", Message: "节点配置已读取", Data: jsontext.Value(content)})
 	case "add":
+		if len(positionals) > 2 {
+			return usageError("node add 最多接受内容与分组 2 个位置参数，选项须放在位置参数之前")
+		}
 		group := "default"
 		if len(positionals) > 1 {
+			if strings.HasPrefix(positionals[1], "-") {
+				return usageError("选项 " + positionals[1] + " 须放在位置参数之前")
+			}
 			group = positionals[1]
 		}
 		data, err := moduleapp.NodeAppend(ctx, options, group, positionals[0], *allowInsecure)
@@ -90,12 +106,18 @@ func (c *cli) node(ctx context.Context, args []string) error {
 		if len(positionals) < 2 {
 			return errors.New("node edit 需要节点引用和节点内容")
 		}
+		if len(positionals) != 2 {
+			return usageError("node edit 仅接受节点引用和节点内容 2 个参数，选项须放在位置参数之前")
+		}
 		data, err := moduleapp.NodeEdit(ctx, options, positionals[0], positionals[1], *allowInsecure)
 		if err != nil {
 			return err
 		}
 		writeJSON(os.Stdout, result{Schema: 1, OK: true, Code: "node.edited", Message: "节点已更新", Data: data})
 	case "remove":
+		if len(positionals) != 1 {
+			return usageError("node remove 仅接受 1 个节点引用参数")
+		}
 		data, err := moduleapp.NodeRemove(ctx, options, positionals[0])
 		if err != nil {
 			return err
