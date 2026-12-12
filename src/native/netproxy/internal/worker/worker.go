@@ -200,15 +200,21 @@ func Run(ctx context.Context, options Options, wake <-chan struct{}, logger *log
 		}
 		now := options.Now()
 		err := configErr
+		var summary Summary
 		if err == nil {
-			_, err = runDue(ctx, options, now, logger, retries)
+			summary, err = runDue(ctx, options, now, logger, retries)
 		}
 		var nearest int64
 		if err == nil {
-			now = options.Now()
-			var schedule catalog.ScheduleResult
-			schedule, err = subscriptionSchedule(ctx, options.Root, now.Unix(), retries)
-			nearest = schedule.Nearest
+			if len(summary.Updated) > 0 || len(summary.Failed) > 0 {
+				now = options.Now()
+				var schedule catalog.ScheduleResult
+				schedule, err = subscriptionSchedule(ctx, options.Root, now.Unix(), retries)
+				nearest = schedule.Nearest
+			} else {
+				// 没有到期订阅执行时，runDue 已完成全量调度计算，直接复用结果避免重复加锁读盘。
+				nearest = summary.Nearest
+			}
 		}
 		if ctx.Err() != nil {
 			return nil

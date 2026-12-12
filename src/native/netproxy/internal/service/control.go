@@ -2,6 +2,7 @@ package service
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -434,21 +435,41 @@ func executableMatches(candidate, target string) bool {
 }
 
 func processCPUTicks(pid int) uint64 {
-	content, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "stat"))
+	content, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
 	if err != nil {
 		return 0
 	}
-	_, processFields, found := strings.CutLast(string(content), ")")
-	if !found {
+	return parseProcessCPUTicks(content)
+}
+
+func parseProcessCPUTicks(content []byte) uint64 {
+	pos := bytes.LastIndexByte(content, ')')
+	if pos < 0 {
 		return 0
 	}
-	fields := strings.Fields(processFields)
-	if len(fields) <= 12 {
-		return 0
+	fields := content[pos+1:]
+	var user, system uint64
+	index := 0
+	for i := 0; i < len(fields); {
+		for i < len(fields) && (fields[i] == ' ' || fields[i] == '\t' || fields[i] == '\n' || fields[i] == '\r') {
+			i++
+		}
+		start := i
+		for i < len(fields) && fields[i] != ' ' && fields[i] != '\t' && fields[i] != '\n' && fields[i] != '\r' {
+			i++
+		}
+		if start == i {
+			break
+		}
+		if index == 11 {
+			user, _ = parseUintBytes(fields[start:i])
+		} else if index == 12 {
+			system, _ = parseUintBytes(fields[start:i])
+			return user + system
+		}
+		index++
 	}
-	user, _ := strconv.ParseUint(fields[11], 10, 64)
-	system, _ := strconv.ParseUint(fields[12], 10, 64)
-	return user + system
+	return 0
 }
 
 func systemCPUTicks() (uint64, int) {
@@ -463,30 +484,57 @@ func systemCPUTicks() (uint64, int) {
 func parseSystemCPUTicks(reader io.Reader) (uint64, int) {
 	var total uint64
 	cpuCount := 0
+	var buf [4096]byte
 	scanner := bufio.NewScanner(reader)
+	scanner.Buffer(buf[:0], bufio.MaxScanTokenSize)
 	for scanner.Scan() {
-		line := scanner.Text()
-		if !strings.HasPrefix(line, "cpu") {
+		line := scanner.Bytes()
+		if len(line) < 3 || line[0] != 'c' || line[1] != 'p' || line[2] != 'u' {
 			// /proc/stat 的 cpu 与 cpuN 固定位于顶部，遇到 intr 等长行即可提前结束扫描。
 			break
 		}
-		key, rest, _ := strings.Cut(line, " ")
-		if key == "cpu" {
-			for value := range strings.FieldsSeq(rest) {
-				if part, err := strconv.ParseUint(value, 10, 64); err == nil {
-					total += part
+		key, rest, _ := bytes.Cut(line, []byte{' '})
+		if len(key) == 3 {
+			for i := 0; i < len(rest); {
+				for i < len(rest) && (rest[i] == ' ' || rest[i] == '\t') {
+					i++
+				}
+				start := i
+				for i < len(rest) && rest[i] != ' ' && rest[i] != '\t' {
+					i++
+				}
+				if start < i {
+					if part, ok := parseUintBytes(rest[start:i]); ok {
+						total += part
+					}
 				}
 			}
 			continue
 		}
-		if after, ok := strings.CutPrefix(key, "cpu"); ok {
-			if _, err := strconv.Atoi(after); err == nil {
-				cpuCount++
-			}
+		if _, ok := parseUintBytes(key[3:]); ok {
+			cpuCount++
 		}
 	}
 	if cpuCount == 0 {
 		cpuCount = 1
 	}
 	return total, cpuCount
+}
+
+func parseUintBytes(raw []byte) (uint64, bool) {
+	if len(raw) == 0 {
+		return 0, false
+	}
+	var value uint64
+	for _, b := range raw {
+		if b < '0' || b > '9' {
+			return 0, false
+		}
+		digit := uint64(b - '0')
+		if value > (^uint64(0)-digit)/10 {
+			return 0, false
+		}
+		value = value*10 + digit
+	}
+	return value, true
 }

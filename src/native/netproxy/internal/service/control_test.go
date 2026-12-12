@@ -382,3 +382,14 @@ func TestParseProcessStatAlive(t *testing.T) {
 		}
 	}
 }
+
+func TestParseProcessCPUTicks(t *testing.T) {
+	// 字段索引（')' 之后 0-based）：0=state ... 11=utime, 12=stime
+	stat := []byte("123 (sing-box (1)) S 1 2 3 4 5 6 7 8 9 10 42 58 0 0 20\n")
+	if got := parseProcessCPUTicks(stat); got != 100 {
+		t.Fatalf("进程 CPU ticks 解析错误: got=%d want=100", got)
+	}
+	if got := parseProcessCPUTicks([]byte("123 (sing-box) S 1 2 3")); got != 0 {
+		t.Fatalf("短 stat 行应返回 0: got=%d", got)
+	}
+}

@@ -182,10 +182,18 @@ func ReadConfiguredPolicyGroups(ctx context.Context, options Options) (PolicySna
 				}
 			}
 		}
-		include, includeErr := regexp.Compile(config.Include)
-		exclude, excludeErr := regexp.Compile(config.Exclude)
-		if includeErr != nil || excludeErr != nil {
-			return result, policyError("config_invalid", "策略组成员过滤规则无效")
+		var include, exclude *regexp.Regexp
+		if config.Include != "" {
+			var includeErr error
+			if include, includeErr = regexp.Compile(config.Include); includeErr != nil {
+				return result, policyError("config_invalid", "策略组成员过滤规则无效")
+			}
+		}
+		if config.Exclude != "" {
+			var excludeErr error
+			if exclude, excludeErr = regexp.Compile(config.Exclude); excludeErr != nil {
+				return result, policyError("config_invalid", "策略组成员过滤规则无效")
+			}
 		}
 		seenProviders := make(map[string]bool)
 		for _, reference := range references {
@@ -200,7 +208,7 @@ func ReadConfiguredPolicyGroups(ctx context.Context, options Options) (PolicySna
 			}
 			for _, node := range entry.Nodes {
 				tag := reference + "/" + node.Tag
-				if (config.Include != "" && !include.MatchString(tag)) || (config.Exclude != "" && exclude.MatchString(tag)) {
+				if (include != nil && !include.MatchString(tag)) || (exclude != nil && exclude.MatchString(tag)) {
 					continue
 				}
 				add(tag, node.Protocol, node.Tag)

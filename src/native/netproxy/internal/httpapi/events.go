@@ -33,6 +33,7 @@ type eventMessage struct {
 	topic   int
 	name    string
 	content []byte
+	frame   []byte
 	epoch   uint64
 }
 
@@ -165,7 +166,13 @@ func (s *Server) streamEvents(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			_ = controller.SetWriteDeadline(time.Now().Add(10 * time.Second))
-			if _, err := fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event.name, event.content); err != nil {
+			var writeErr error
+			if len(event.frame) > 0 {
+				_, writeErr = w.Write(event.frame)
+			} else {
+				_, writeErr = fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event.name, event.content)
+			}
+			if writeErr != nil {
 				return
 			}
 			if err := controller.Flush(); err != nil {
@@ -236,7 +243,13 @@ func (h *eventHub) emitAt(topic int, name string, response contract.Result, epoc
 	if err != nil || len(content) > 4<<20 {
 		content, _ = json.Marshal(contract.Result{Schema: 1, Code: "api.event_too_large", Message: "事件过大，请通过列表接口读取"}, json.Deterministic(true))
 	}
-	event := eventMessage{topic: topic, name: name, content: content, epoch: epoch}
+	frame := make([]byte, 0, len("event: \ndata: \n\n")+len(name)+len(content))
+	frame = append(frame, "event: "...)
+	frame = append(frame, name...)
+	frame = append(frame, "\ndata: "...)
+	frame = append(frame, content...)
+	frame = append(frame, "\n\n"...)
+	event := eventMessage{topic: topic, name: name, content: content, frame: frame, epoch: epoch}
 	if !h.validEvent(event) {
 		return
 	}
