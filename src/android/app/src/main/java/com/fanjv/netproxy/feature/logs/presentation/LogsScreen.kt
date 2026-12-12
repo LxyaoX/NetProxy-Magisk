@@ -23,7 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -58,12 +58,11 @@ import com.fanjv.netproxy.core.ui.component.AppSnackbarHost
 import com.fanjv.netproxy.core.ui.component.BackIconButton
 import com.fanjv.netproxy.core.ui.component.ContentStatus
 import com.fanjv.netproxy.core.ui.component.BlurredBar
-import com.fanjv.netproxy.core.ui.component.CardItem
+import com.fanjv.netproxy.core.ui.component.CardSegment
 import com.fanjv.netproxy.core.ui.component.DialogActionRole
 import com.fanjv.netproxy.core.ui.component.ManagerMenu
 import com.fanjv.netproxy.core.ui.component.appBarOverscroll
 import com.fanjv.netproxy.core.ui.component.deferredTopPadding
-import com.fanjv.netproxy.core.ui.component.groupedCardItems
 import com.fanjv.netproxy.core.ui.component.rememberAppSnackbarHostState
 import com.fanjv.netproxy.core.ui.component.rememberBlurBackdrop
 import com.fanjv.netproxy.core.ui.theme.isInDarkTheme
@@ -100,7 +99,8 @@ internal fun LogsScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = rememberAppSnackbarHostState()
-    val listState = rememberLazyListState()
+    val serviceListState = rememberLazyListState()
+    val kernelListState = rememberLazyListState()
     val sendLogTitle = stringResource(R.string.send_log)
     val logSavedMessage = stringResource(R.string.log_saved)
     val clearSuccessMessage = stringResource(R.string.clear_logs_success)
@@ -132,6 +132,7 @@ internal fun LogsScreen(
             else -> LogType.KERNEL
         }
     }
+    val listState = if (currentType == LogType.SERVICE) serviceListState else kernelListState
 
     LaunchedEffect(currentType) {
         viewModel.refresh(currentType)
@@ -210,8 +211,7 @@ internal fun LogsScreen(
 
     fun saveLogs() {
         try {
-            val timestamp = java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd_HHmm")
-                .format(java.time.LocalDateTime.now())
+            val timestamp = EXPORT_TIME_FORMATTER.format(java.time.LocalDateTime.now())
             exportLauncher.launch("NetProxy_Logs_$timestamp.tar.gz")
         } catch (e: Exception) {
             showMessage(exportFailed.format(e.message ?: saveFailed), isError = true)
@@ -330,7 +330,11 @@ internal fun LogsScreen(
                     }
                 } else {
                     if (isCardView) {
-                        items(logs) { item ->
+                        itemsIndexed(
+                            items = logs,
+                            key = { index, item -> "${currentType.name}:$index:${item.timestamp}:${item.rawLine.hashCode()}" },
+                            contentType = { _, _ -> currentType },
+                        ) { _, item ->
                             LogItemCard(item = item, type = currentType)
                         }
                     } else {
@@ -712,26 +716,34 @@ fun OutboundFlowView(flow: OutboundFlow) {
     }
 }
 
+private val EXPORT_TIME_FORMATTER = java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd_HHmm")
+
 private fun LazyListScope.rawLogItems(logs: List<LogItem>) {
-    groupedCardItems(
-        keyPrefix = "raw-log",
-        items = logs.mapIndexed { index, item ->
-            CardItem(key = index.toString()) {
-                Text(
-                    text = item.rawLine,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp,
-                    color = MiuixTheme.colorScheme.onSurface,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(
-                            start = 12.dp,
-                            end = 12.dp,
-                            top = if (index == 0) 13.dp else 1.dp,
-                            bottom = if (index == logs.lastIndex) 13.dp else 1.dp,
-                        )
-                )
-            }
+    val lastIndex = logs.lastIndex
+    items(
+        count = logs.size,
+        key = { index -> "raw-log:$index" },
+        contentType = { "raw-log" },
+    ) { index ->
+        val item = logs[index]
+        CardSegment(
+            isFirst = index == 0,
+            isLast = index == lastIndex,
+        ) {
+            Text(
+                text = item.rawLine,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 11.sp,
+                color = MiuixTheme.colorScheme.onSurface,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = 12.dp,
+                        end = 12.dp,
+                        top = if (index == 0) 13.dp else 1.dp,
+                        bottom = if (index == lastIndex) 13.dp else 1.dp,
+                    )
+            )
         }
-    )
+    }
 }

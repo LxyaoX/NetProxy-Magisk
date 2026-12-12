@@ -103,14 +103,14 @@ internal fun CatalogDashboardScreen(
                 overscrollEffect = null
             ) {
                 if (state.connection != null && !state.connected) {
-                    item {
+                    item(key = "warning_disconnected") {
                         DashboardWarning(noModuleMessage, onReconnect)
                     }
                 } else if ((!state.serviceStatusKnown || state.serviceState == "failed") && state.serviceError.isNotBlank()) {
-                    item { DashboardWarning(state.serviceError) }
+                    item(key = "warning_error") { DashboardWarning(state.serviceError) }
                 }
 
-                item {
+                item(key = "speed_chart") {
                     val serviceSummary = when {
                         state.isStarting -> stringResource(R.string.service_starting)
                         state.isStopping -> stringResource(R.string.service_stopping)
@@ -137,16 +137,16 @@ internal fun CatalogDashboardScreen(
                     )
                 }
 
-                item { Spacer(Modifier.height(12.dp)) }
-                item {
+                item(key = "spacer_stats") { Spacer(Modifier.height(12.dp)) }
+                item(key = "system_stats") {
                     SystemStatsSection(
                         cpuUsage = state.cpuUsage,
                         memoryUsage = state.memoryUsage
                     )
                 }
 
-                item { Spacer(Modifier.height(12.dp)) }
-                item {
+                item(key = "spacer_info") { Spacer(Modifier.height(12.dp)) }
+                item(key = "network_info") {
                     AppContentCard(modifier = Modifier.fillMaxWidth()) {
                         InfoRow(
                             title = stringResource(R.string.dashboard_lan_ip),
@@ -163,8 +163,8 @@ internal fun CatalogDashboardScreen(
                     }
                 }
 
-                item { Spacer(Modifier.height(12.dp)) }
-                item {
+                item(key = "spacer_mode") { Spacer(Modifier.height(12.dp)) }
+                item(key = "outbound_mode") {
                     AppContentCard(modifier = Modifier.fillMaxWidth()) {
                         val modeValues = state.availableOutboundModes
                         val modeLabels = modeValues.map { mode ->
@@ -197,7 +197,7 @@ internal fun CatalogDashboardScreen(
                         )
                     }
                 }
-                item { Spacer(Modifier.height(80.dp + bottomPadding)) }
+                item(key = "spacer_bottom") { Spacer(Modifier.height(80.dp + bottomPadding)) }
             }
         }
     }
@@ -237,10 +237,12 @@ private fun ResourceUsageCard(
             style = MiuixTheme.textStyles.body2,
             color = colorScheme.onSurface,
         )
+        val baseHeadline = MiuixTheme.textStyles.headline1
+        val valueStyle = remember(baseHeadline) { baseHeadline.copy(fontFeatureSettings = "tnum") }
         Text(
             text = value,
             modifier = Modifier.padding(top = 8.dp),
-            style = MiuixTheme.textStyles.headline1,
+            style = valueStyle,
             color = colorScheme.onSurfaceVariantSummary,
         )
     }

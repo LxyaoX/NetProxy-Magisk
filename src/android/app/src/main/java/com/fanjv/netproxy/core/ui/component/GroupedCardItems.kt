@@ -24,7 +24,7 @@ class CardItem(
 )
 
 @Composable
-private fun CardSegment(
+internal fun CardSegment(
     isFirst: Boolean,
     isLast: Boolean,
     modifier: Modifier = Modifier,

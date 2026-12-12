@@ -124,6 +124,10 @@ internal fun PolicyScreen(
     val openTags = expanded ?: listOfNotNull(current?.tag)
     val tabbed = layout == 0
     val shown = if (tabbed) listOfNotNull(current) else groups
+    val groupLabels = remember(groups) { groups.map { it.tag } }
+    val sortedMembersByGroup = remember(shown, sort, state.live) {
+        shown.associate { it.tag to it.displayMembers(sort, state.live) }
+    }
     val canTest = state.live && !state.operating
     val canManageCurrent = !state.stale && !state.operating && current?.type in editablePolicyTypes
     val subscriptionSuffix = stringResource(R.string.policy_subscription_group_suffix)
@@ -181,7 +185,7 @@ internal fun PolicyScreen(
                     bottomContent = {
                         if (tabbed && groups.isNotEmpty()) {
                             PolicyGroupTabs(
-                                labels = groups.map { it.tag },
+                                labels = groupLabels,
                                 selectedIndex = selectedIndex,
                                 onSelect = { index -> groups.getOrNull(index)?.let { selectedTag = it.tag } },
                                 backdrop = backdrop,
@@ -243,7 +247,11 @@ internal fun PolicyScreen(
                     shown.forEach { group ->
                         val open = tabbed || group.tag in openTags
                         if (!tabbed) {
-                            item(key = "group:${group.tag}", span = { GridItemSpan(maxLineSpan) }) {
+                            item(
+                                key = "group:${group.tag}",
+                                span = { GridItemSpan(maxLineSpan) },
+                                contentType = "header",
+                            ) {
                                 PolicyGroupHeader(group.tag, group.items.size, open) {
                                     selectedTag = group.tag
                                     expanded = if (open) openTags - group.tag else openTags + group.tag
@@ -252,12 +260,20 @@ internal fun PolicyScreen(
                         }
                         if (open) {
                             if (group.unavailableProviders.isNotEmpty()) {
-                                item(key = "providers:${group.tag}", span = { GridItemSpan(maxLineSpan) }) {
+                                item(
+                                    key = "providers:${group.tag}",
+                                    span = { GridItemSpan(maxLineSpan) },
+                                    contentType = "providers",
+                                ) {
                                     SmallTitle(stringResource(R.string.policy_providers_unavailable, group.unavailableProviders.joinToString()))
                                 }
                             }
                             if (group.items.isEmpty()) {
-                                item(key = "empty:${group.tag}", span = { GridItemSpan(maxLineSpan) }) {
+                                item(
+                                    key = "empty:${group.tag}",
+                                    span = { GridItemSpan(maxLineSpan) },
+                                    contentType = "empty",
+                                ) {
                                     EmptyCatalog(
                                         text = stringResource(R.string.node_group_empty),
                                         onRefresh = null,
@@ -265,9 +281,11 @@ internal fun PolicyScreen(
                                     )
                                 }
                             }
-                            items(group.displayMembers(sort, state.live), key = { member ->
-                                "member:${group.tag.length}:${group.tag}${member.tag}"
-                            }) { member ->
+                            items(
+                                items = sortedMembersByGroup[group.tag].orEmpty(),
+                                key = { member -> "member:${group.tag.length}:${group.tag}${member.tag}" },
+                                contentType = { "node" },
+                            ) { member ->
                                 NodeCard(
                                     title = member.displayName,
                                     protocol = member.type.uppercase(),
@@ -383,8 +401,11 @@ private fun PolicyGroupHeader(name: String, count: Int, expanded: Boolean, onCli
                     color = colorScheme.onSurfaceVariantActions,
                 )
             }
+            val icon = remember(expanded) {
+                if (expanded) MiuixIcons.Symbol.ExpandLess.toImageVector() else MiuixIcons.Symbol.ExpandMore1.toImageVector()
+            }
             Icon(
-                imageVector = if (expanded) MiuixIcons.Symbol.ExpandLess.toImageVector() else MiuixIcons.Symbol.ExpandMore1.toImageVector(),
+                imageVector = icon,
                 contentDescription = null,
                 modifier = Modifier.size(20.dp),
                 tint = colorScheme.onSurfaceVariantActions,

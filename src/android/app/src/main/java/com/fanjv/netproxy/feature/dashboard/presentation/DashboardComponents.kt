@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.text
@@ -115,6 +116,8 @@ internal fun SpeedChartCard(
 
 @Composable
 private fun SpeedLabel(label: String, value: String, color: Color, modifier: Modifier, align: TextAlign = TextAlign.Start) {
+    val baseStyle = MiuixTheme.textStyles.body2
+    val tabularStyle = remember(baseStyle) { baseStyle.copy(fontFeatureSettings = "tnum") }
     Text(
         text = buildAnnotatedString {
             withStyle(SpanStyle(color = color)) { append(label) }
@@ -122,7 +125,7 @@ private fun SpeedLabel(label: String, value: String, color: Color, modifier: Mod
             append(value)
         },
         modifier = modifier,
-        style = MiuixTheme.textStyles.body2,
+        style = tabularStyle,
         color = colorScheme.onSurfaceVariantActions,
         textAlign = align,
     )
@@ -147,74 +150,90 @@ private fun SpeedChart(
             animationSpec = tween(durationMillis = 700, easing = FastOutSlowInEasing)
         )
     }
-    val animatedGeometry = interpolateTrafficChartGeometry(
-        from = fromGeometry,
-        to = targetGeometry,
-        progress = animationProgress.value
-    )
     val gridColor = colorScheme.onSurfaceVariantActions.copy(alpha = 0.12f)
+    val density = LocalDensity.current
+    val gridStrokeWidth = remember(density) { with(density) { 1.dp.toPx() } }
+    val lineStroke = remember(density) {
+        Stroke(
+            width = with(density) { 2.dp.toPx() },
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round
+        )
+    }
+    val linePath = remember { Path() }
+    val fillPath = remember { Path() }
+    val downloadBrush = remember {
+        Brush.verticalGradient(listOf(DownloadColor.copy(alpha = 0.25f), Color.Transparent))
+    }
+    val uploadBrush = remember {
+        Brush.verticalGradient(listOf(UploadColor.copy(alpha = 0.15f), Color.Transparent))
+    }
+    // 动画进度仅在绘制阶段读取，避免 60/120fps 动画触发高频重组与 Path/Brush 分配。
     Canvas(modifier = modifier) {
+        val width = size.width
+        val height = size.height
         for (line in 1..3) {
-            val y = size.height * line / 4f
+            val y = height * line / 4f
             drawLine(
                 color = gridColor,
                 start = Offset(0f, y),
-                end = Offset(size.width, y),
-                strokeWidth = 1.dp.toPx()
+                end = Offset(width, y),
+                strokeWidth = gridStrokeWidth
             )
         }
 
-        fun drawSeries(points: List<Offset>, color: Color, alpha: Float) {
-            if (points.isEmpty()) return
-            val line = Path().apply {
-                val first = points.first()
-                moveTo(first.x * size.width, (1f - first.y) * size.height)
-                for (index in 1 until points.lastIndex) {
-                    val current = points[index]
-                    val next = points[index + 1]
-                    val midpointX = (current.x + next.x) / 2f
-                    val midpointY = (current.y + next.y) / 2f
-                    quadraticTo(
-                        current.x * size.width,
-                        (1f - current.y) * size.height,
-                        midpointX * size.width,
-                        (1f - midpointY) * size.height
-                    )
-                }
-                if (points.size > 1) {
-                    val last = points.last()
-                    lineTo(last.x * size.width, (1f - last.y) * size.height)
-                }
+        val progress = animationProgress.value.coerceIn(0f, 1f)
+        fun drawSeries(fromPoints: List<Offset>, toPoints: List<Offset>, color: Color, brush: Brush) {
+            val count = toPoints.size
+            if (count == 0) return
+            fun pointX(index: Int): Float {
+                val target = toPoints[index].x
+                val start = if (progress < 1f && index < fromPoints.size) fromPoints[index].x else target
+                return (start + (target - start) * progress) * width
             }
-            val fill = Path().apply {
-                addPath(line)
-                lineTo(points.last().x * size.width, size.height)
-                lineTo(points.first().x * size.width, size.height)
-                close()
+            fun pointY(index: Int): Float {
+                val target = toPoints[index].y
+                val start = if (progress < 1f && index < fromPoints.size) fromPoints[index].y else target
+                return (1f - (start + (target - start) * progress)) * height
             }
-            drawPath(
-                path = fill,
-                brush = Brush.verticalGradient(listOf(color.copy(alpha = alpha), Color.Transparent))
-            )
-            drawPath(
-                path = line,
-                color = color,
-                style = Stroke(
-                    width = 2.dp.toPx(),
-                    cap = StrokeCap.Round,
-                    join = StrokeJoin.Round
-                )
-            )
+
+            linePath.rewind()
+            val firstX = pointX(0)
+            val firstY = pointY(0)
+            linePath.moveTo(firstX, firstY)
+            for (index in 1 until count - 1) {
+                val currX = pointX(index)
+                val currY = pointY(index)
+                val nextX = pointX(index + 1)
+                val nextY = pointY(index + 1)
+                linePath.quadraticTo(currX, currY, (currX + nextX) * 0.5f, (currY + nextY) * 0.5f)
+            }
+            val lastX = if (count > 1) pointX(count - 1) else firstX
+            if (count > 1) {
+                linePath.lineTo(lastX, pointY(count - 1))
+            }
+
+            fillPath.rewind()
+            fillPath.addPath(linePath)
+            fillPath.lineTo(lastX, height)
+            fillPath.lineTo(firstX, height)
+            fillPath.close()
+
+            drawPath(path = fillPath, brush = brush)
+            drawPath(path = linePath, color = color, style = lineStroke)
         }
-        drawSeries(animatedGeometry.download, DownloadColor, 0.25f)
-        drawSeries(animatedGeometry.upload, UploadColor, 0.15f)
+        drawSeries(fromGeometry.download, targetGeometry.download, DownloadColor, downloadBrush)
+        drawSeries(fromGeometry.upload, targetGeometry.upload, UploadColor, uploadBrush)
     }
 }
 
 /** 仪表盘中的单行摘要。 */
 @Composable
 internal fun InfoRow(title: String, content: String, compactContent: String? = null) {
-    val valueStyle = MiuixTheme.textStyles.body2
+    val baseValueStyle = MiuixTheme.textStyles.body2
+    val valueStyle = remember(baseValueStyle, compactContent != null) {
+        if (compactContent != null) baseValueStyle.copy(fontFeatureSettings = "tnum") else baseValueStyle
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()

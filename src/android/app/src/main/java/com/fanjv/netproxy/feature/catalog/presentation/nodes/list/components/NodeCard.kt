@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -56,36 +57,46 @@ internal fun NodeCard(
         2 -> 8.dp
         else -> 16.dp
     }
-    val titleFontSize = when (itemSize) {
-        1 -> 13
-        2 -> 12
-        else -> 14
+    val body1 = MiuixTheme.textStyles.body1
+    val body2 = MiuixTheme.textStyles.body2
+    val (titleStyle, detailStyle, latencyStyle) = remember(itemSize, body1, body2) {
+        val titleFontSize = when (itemSize) {
+            1 -> 13
+            2 -> 12
+            else -> 14
+        }
+        val detailFontSize = when (itemSize) {
+            1 -> 11
+            2 -> 10
+            else -> 12
+        }
+        val lineHeightStyle = LineHeightStyle(
+            alignment = LineHeightStyle.Alignment.Center,
+            trim = LineHeightStyle.Trim.None
+        )
+        val platformStyle = PlatformTextStyle(includeFontPadding = false)
+        val title = body1.copy(
+            fontSize = titleFontSize.sp,
+            lineHeight = (titleFontSize + 6).sp,
+            platformStyle = platformStyle,
+            lineHeightStyle = lineHeightStyle
+        )
+        val detail = body2.copy(
+            fontSize = detailFontSize.sp,
+            lineHeight = (detailFontSize + 6).sp,
+            platformStyle = platformStyle,
+            lineHeightStyle = lineHeightStyle
+        )
+        val latencyText = detail.copy(
+            fontSize = (detailFontSize - 1).sp,
+            fontWeight = FontWeight.Medium,
+            fontFeatureSettings = "tnum"
+        )
+        Triple(title, detail, latencyText)
     }
-    val detailFontSize = when (itemSize) {
-        1 -> 11
-        2 -> 10
-        else -> 12
-    }
-    val lineHeightStyle = LineHeightStyle(
-        alignment = LineHeightStyle.Alignment.Center,
-        trim = LineHeightStyle.Trim.None
-    )
-    val titleStyle = MiuixTheme.textStyles.body1.copy(
-        fontSize = titleFontSize.sp,
-        lineHeight = (titleFontSize + 6).sp,
-        platformStyle = PlatformTextStyle(includeFontPadding = false),
-        lineHeightStyle = lineHeightStyle
-    )
-    val detailStyle = MiuixTheme.textStyles.body2.copy(
-        fontSize = detailFontSize.sp,
-        lineHeight = (detailFontSize + 6).sp,
-        platformStyle = PlatformTextStyle(includeFontPadding = false),
-        lineHeightStyle = lineHeightStyle
-    )
-    val valueStyle = detailStyle.copy(fontSize = (detailFontSize - 1).sp)
     val density = LocalDensity.current
-    val titleHeight = with(density) { titleStyle.lineHeight.toDp() }
-    val detailHeight = with(density) { detailStyle.lineHeight.toDp() }
+    val titleHeight = remember(density, titleStyle) { with(density) { titleStyle.lineHeight.toDp() } }
+    val detailHeight = remember(density, detailStyle) { with(density) { detailStyle.lineHeight.toDp() } }
     AppContentCard(
         modifier = Modifier.fillMaxWidth().semantics { this.selected = selected },
         cornerRadius = cornerRadius,
@@ -111,8 +122,9 @@ internal fun NodeCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 if (selected) {
+                    val okIcon = remember { MiuixIcons.Symbol.Ok.toImageVector() }
                     Icon(
-                        imageVector = MiuixIcons.Symbol.Ok.toImageVector(),
+                        imageVector = okIcon,
                         contentDescription = null,
                         modifier = Modifier.padding(start = 6.dp).size(14.dp),
                         tint = colorScheme.primary,
@@ -139,7 +151,7 @@ internal fun NodeCard(
                         text = latencyLabel(latency),
                         modifier = Modifier.padding(start = 8.dp),
                         color = latencyColor(latency),
-                        style = valueStyle.copy(fontWeight = FontWeight.Medium),
+                        style = latencyStyle,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
