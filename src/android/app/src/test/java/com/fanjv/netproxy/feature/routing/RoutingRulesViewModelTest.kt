@@ -44,7 +44,7 @@ class RoutingRulesViewModelTest {
         var readGate: CompletableDeferred<Unit>? = null
         var appsSnapshot = """{"users":[]}"""
         val entered = CompletableDeferred<Unit>()
-        val calls = mutableListOf<ApiTestRequest>()
+        val calls = java.util.concurrent.CopyOnWriteArrayList<ApiTestRequest>()
 
         override suspend fun respond(request: ApiTestRequest): ModuleHttpResponse {
             calls += request
@@ -222,7 +222,7 @@ class RoutingRulesViewModelTest {
         val vm = model(this, transport)
         vm.refresh()
         val loaded = vm.loaded()
-        assertEquals(LocalRuleSet.entries.map { it.target } + "singbox/outbounds", transport.calls.map { it.target })
+        assertEquals((LocalRuleSet.entries.map { it.target } + "singbox/outbounds").sorted(), transport.calls.map { it.target }.sorted())
         assertEquals(LocalRuleSet.shortcuts.map { RuleIdentity(it, 0) }, loaded.rules)
         assertEquals(3, loaded.rules.distinct().size)
         assertTrue(loaded.hasDocuments)
