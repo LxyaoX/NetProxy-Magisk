@@ -38,13 +38,13 @@ sealed interface SingBoxSchemaValidationResult {
 }
 
 /** 使用内置 reF1nd sing-box Schema 校验配置，不访问网络。 */
+private class CompiledPattern(val regex: Regex?)
+private val patternCache = ConcurrentHashMap<String, CompiledPattern>()
+
 class SingBoxSchemaValidator internal constructor(
     private val schema: SingBoxEditorSchema,
     private val text: SchemaText,
 ) {
-    private class CompiledPattern(val regex: Regex?)
-    private val patternCache = ConcurrentHashMap<String, CompiledPattern>()
-
     suspend fun validate(rawJson: String): SingBoxSchemaValidationResult =
         withContext(Dispatchers.Default) {
             ensureActive()
