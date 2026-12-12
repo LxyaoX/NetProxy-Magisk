@@ -569,7 +569,7 @@ class EditorEngine(initialText: String = "") {
         composing = null
         desiredColumn = null
         collapseCaret(TextPosition(newCaret.line, (newCaret.column - 1).coerceAtLeast(0))) // 光标回到配对中间
-        history.record(edit, selBefore, selectionSnapshot(), EditKind.Insert)
+        history.record(edit, selBefore, selectionSnapshot(), EditKind.Other)
         syncHistory()
         maybeNotify()
     }

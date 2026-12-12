@@ -52,7 +52,7 @@ func resourceFixture(t testing.TB) *Server {
 	options.ServiceAddress = "127.0.0.1:1"
 	resourceWriteFile(t, options.ModuleConfig, resourceTestModule)
 	resourceWriteFile(t, options.InboundConfig, resourceTestInbound)
-	resourceWriteFile(t, paths.SingBoxConfig(options.SingBoxDir), `{"experimental":{"clash_api":{"default_mode":"Rule"}},"route":{"rules":[{"clash_mode":"Direct","action":"route","outbound":"direct"}]}}`)
+	resourceWriteFile(t, paths.SingBoxConfig(options.SingBoxDir), `{"experimental":{"clash_api":{"default_mode":"Rule"}},"outbounds":[{"type":"direct","tag":"direct"}],"route":{"rules":[{"clash_mode":"Direct","action":"route","outbound":"direct"}]}}`)
 	if err := catalog.EnsureGroup(t.Context(), catalog.GroupOptions{Root: options.CatalogRoot, GroupID: "default", Name: "本地配置", Type: "local"}); err != nil {
 		t.Fatal(err)
 	}
