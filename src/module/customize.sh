@@ -43,7 +43,19 @@ print_title() {
 }
 
 sh_quote() {
-  printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\''/g")"
+  local value="$1" result=""
+  while :; do
+    case "$value" in
+      *"'"*)
+        result="${result}${value%%"'"*}'\''"
+        value="${value#*"'"}"
+        ;;
+      *)
+        printf "'%s%s'" "$result" "$value"
+        return 0
+        ;;
+    esac
+  done
 }
 
 # 参数: $1 提示。
@@ -257,10 +269,13 @@ stop_proxy_if_running() {
 # 返回: 0=成功或无需恢复，1=恢复失败。
 restore_live_service() {
   [ "$SERVICE_STOPPED" = true ] || return 0
-  local result=0
-  su -c "$(sh_quote "$LIVE_DIR/bin/netproxyctl") __internal worker start --module-dir $(sh_quote "$LIVE_DIR")" >/dev/null 2>&1 || result=1
+  local result=0 q_bin q_live q_ctl
+  q_bin="$(sh_quote "$LIVE_DIR/bin/netproxyctl")"
+  q_live="$(sh_quote "$LIVE_DIR")"
+  su -c "$q_bin __internal worker start --module-dir $q_live" >/dev/null 2>&1 || result=1
   if [ "$PROXY_WAS_RUNNING" = true ]; then
-    su -c "$(sh_quote "$LIVE_DIR/netproxyctl") service start" >/dev/null 2>&1 || result=1
+    q_ctl="$(sh_quote "$LIVE_DIR/netproxyctl")"
+    su -c "$q_ctl service start" >/dev/null 2>&1 || result=1
   fi
   return "$result"
 }
@@ -462,10 +477,11 @@ launch_detached_root_shell() {
 # 参数: $1 级别，$2 结果，$3 错误码，$4 固定消息。
 # 返回: 0=完成。
 write_log() {
-  [ -d "$LIVE_DIR" ] || return 0
-  mkdir -p "$LIVE_DIR/logs" 2>/dev/null || return 0
+  local target_logs="${LOG_DIR:-$LIVE_DIR/logs}"
+  [ -n "${LOG_DIR:-}" ] || [ -d "$LIVE_DIR" ] || return 0
+  mkdir -p "$target_logs" 2>/dev/null || return 0
   printf '[%s] [%s] [module] [module.update] [%s] [%s] %s\n' \
-    "$(date '+%Y-%m-%d %H:%M:%S')" "$1" "$2" "$3" "$4" >> "$LIVE_DIR/logs/service.log" 2>/dev/null || true
+    "$(date '+%Y-%m-%d %H:%M:%S')" "$1" "$2" "$3" "$4" >> "$target_logs/service.log" 2>/dev/null || true
 }
 
 #######################################
@@ -478,7 +494,7 @@ commit_hot_update() {
   template_tmp="$(mktemp -d "$(dirname "$LIVE_DIR")/.netproxy.template.XXXXXX")" || return 1
   if ! (INSTALL_TMP="$template_tmp" backup_package_configs) \
     || ! copy_user_data_locked \
-    || ! (INSTALL_TMP="$template_tmp" repair_empty_config) \
+    || ! (INSTALL_TMP="$template_tmp" LOG_DIR="$MODPATH/logs" repair_empty_config) \
     || ! NETPROXY_MODULE_DIR="$MODPATH" "$MODPATH/bin/netproxyctl" api init >/dev/null 2>&1 \
     || ! set_permissions; then
     rm -rf "$template_tmp"
@@ -536,9 +552,15 @@ apply_hot_update() {
 # 返回: 0=已安排，1=无法启动后台 Shell。
 schedule_hot_update() {
   command -v su >/dev/null 2>&1 || return 1
+  # 预先在当前进程同步拼好转义命令，避免后台子 Shell 在 setsid 脱离前发生额外派生或竞态。
+  local q_pid q_mod q_live q_mode cmd
+  q_pid="$(sh_quote "$$")"
+  q_mod="$(sh_quote "$MODPATH")"
+  q_live="$(sh_quote "$LIVE_DIR")"
+  q_mode="$(sh_quote "$INSTALL_MODE")"
+  cmd="/system/bin/sh -s -- --apply-update $q_pid $q_mod $q_live $q_mode"
   # stdin 持有脚本内容，安装器删除 customize.sh 或临时目录不影响后台提交。
-  (launch_detached_root_shell -c "/system/bin/sh -s -- --apply-update $(sh_quote "$$") $(sh_quote "$MODPATH") $(sh_quote "$LIVE_DIR") $(sh_quote "$INSTALL_MODE")" \
-    < "$MODPATH/customize.sh") >/dev/null 2>&1 &
+  (launch_detached_root_shell -c "$cmd" < "$MODPATH/customize.sh") >/dev/null 2>&1 &
 }
 
 # 参数: 无。
@@ -607,11 +629,11 @@ ui_print "  安装完成前请勿修改模块配置、节点或订阅"
 synchronize_user_data && repair_empty_config \
   || { print_error "保留用户数据或恢复空配置失败"; exit 1; }
 NETPROXY_MODULE_DIR="$MODPATH" "$MODPATH/bin/netproxyctl" api init > "$INSTALL_TMP/api.log" 2>&1 \
-  || { print_error "管理接口凭据初始化失败，未替换当前模块"; while IFS= read -r line; do ui_print "  $line"; done < "$INSTALL_TMP/api.log"; exit 1; }
+  || { print_error "管理接口凭据初始化失败，未替换当前模块"; [ ! -s "$INSTALL_TMP/api.log" ] || while IFS= read -r line; do ui_print "  $line"; done < "$INSTALL_TMP/api.log"; exit 1; }
 set_permissions || { print_error "权限设置失败，未替换当前模块"; exit 1; }
 if [ "${BOOTMODE:-false}" = true ]; then
   NETPROXY_MODULE_DIR="$MODPATH" "$MODPATH/bin/netproxyctl" config check > "$INSTALL_TMP/check.log" 2>&1 \
-    || { print_error "配置检查失败，未替换当前模块；请检查安装模式与当前配置"; while IFS= read -r line; do ui_print "  $line"; done < "$INSTALL_TMP/check.log"; exit 1; }
+    || { print_error "配置检查失败，未替换当前模块；请检查安装模式与当前配置"; [ ! -s "$INSTALL_TMP/check.log" ] || while IFS= read -r line; do ui_print "  $line"; done < "$INSTALL_TMP/check.log"; exit 1; }
   print_ok "模块配置检查通过"
 fi
 

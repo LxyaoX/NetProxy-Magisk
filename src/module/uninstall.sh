@@ -7,14 +7,26 @@
 #######################################
 
 readonly MODDIR="$(cd "$(dirname "$0")" && pwd)"
+readonly PARENT_DIR="$(dirname "$MODDIR")"
 
 #######################################
-# 清理卸载前残留的后台 Worker 进程和状态。
+# 校验指定 PID 的 cmdline 是否属于目标可执行路径。
+# 参数: $1 PID，$2 目标路径子串。
+# 返回: 0=匹配，1=不匹配或进程不存在。
+#######################################
+matches_proc_cmdline() {
+  local pid="$1" needle="$2"
+  [ -n "$pid" ] && [ -r "/proc/$pid/cmdline" ] || return 1
+  tr '\0' '\n' < "/proc/$pid/cmdline" 2> /dev/null | grep -Fq -- "$needle"
+}
+
+#######################################
+# 优雅停止并清理卸载前残留的后台 Worker 进程和状态。
 # 参数: 无
 # 返回: 始终返回 0。
 #######################################
 stop_worker_processes() {
-  local pid_file pid
+  local pid_file pid waited
   [ -d /dev/netproxy ] || return 0
   for pid_file in /dev/netproxy/*worker.pid; do
     [ -f "$pid_file" ] || continue
@@ -22,19 +34,43 @@ stop_worker_processes() {
     case "$pid" in
       ''|*[!0-9]*) pid='' ;;
     esac
-    if [ -n "$pid" ] && [ -r "/proc/$pid/cmdline" ] \
-      && tr '\0' '\n' < "/proc/$pid/cmdline" 2> /dev/null | grep -Fq -- "$MODDIR/bin/netproxyctl"; then
+    if matches_proc_cmdline "$pid" "$MODDIR/bin/netproxyctl"; then
       kill -TERM "$pid" 2> /dev/null || true
+      waited=0
+      while [ "$waited" -lt 2 ] && matches_proc_cmdline "$pid" "$MODDIR/bin/netproxyctl"; do
+        sleep 1
+        waited=$((waited + 1))
+      done
+      if matches_proc_cmdline "$pid" "$MODDIR/bin/netproxyctl"; then
+        kill -KILL "$pid" 2> /dev/null || true
+      fi
     fi
     rm -f "$pid_file" "$pid_file.lock" 2> /dev/null || true
   done
-  rm -rf /dev/netproxy/*worker.pid.lock 2> /dev/null || true
+  rm -rf /dev/netproxy/*worker.pid.lock /dev/netproxy/.worker-lock-* 2> /dev/null || true
+}
+
+#######################################
+# 若主控二进制缺失或停止失败，兜底向残留 sing-box 发送 SIGTERM。
+# 参数: 无
+# 返回: 始终返回 0。
+#######################################
+stop_residual_core() {
+  local proc_dir pid
+  for proc_dir in /proc/[0-9]*; do
+    [ -d "$proc_dir" ] || continue
+    pid="${proc_dir#/proc/}"
+    if matches_proc_cmdline "$pid" "$MODDIR/bin/sing-box"; then
+      kill -TERM "$pid" 2> /dev/null || true
+    fi
+  done
 }
 
 # SIGTERM 关闭核心，由 eBPF 入站生命周期负责清理内核资源。
 if [ -x "$MODDIR/netproxyctl" ]; then
   "$MODDIR/netproxyctl" service stop > /dev/null 2>&1 || true
 fi
+stop_residual_core
 
 # 后台 Worker 独立于代理核心运行，卸载时单独停止。
 if [ -x "$MODDIR/bin/netproxyctl" ]; then
@@ -43,4 +79,12 @@ if [ -x "$MODDIR/bin/netproxyctl" ]; then
 fi
 stop_worker_processes
 
-rm -rf /dev/netproxy/subscriptions 2> /dev/null || true
+# 清理运行时状态、锁文件与可能残留的热更新临时目录。
+rm -rf /dev/netproxy/subscriptions \
+  /dev/netproxy/service.lock.flock \
+  /dev/netproxy/telemetry.lock.flock 2> /dev/null || true
+rmdir /dev/netproxy 2> /dev/null || true
+if [ -n "$PARENT_DIR" ] && [ -d "$PARENT_DIR" ]; then
+  rm -rf "$PARENT_DIR"/.netproxy.install-backup.* \
+    "$PARENT_DIR"/.netproxy.template.* 2> /dev/null || true
+fi

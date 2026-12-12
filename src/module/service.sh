@@ -17,11 +17,25 @@ readonly NETPROXY_BIN="$MODDIR/bin/netproxyctl"
 [ -x "$NETPROXY_BIN" ] || exit 1
 
 sh_quote() {
-  printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\''/g")"
+  local value="$1" result=""
+  while :; do
+    case "$value" in
+      *"'"*)
+        result="${result}${value%%"'"*}'\''"
+        value="${value#*"'"}"
+        ;;
+      *)
+        printf "'%s%s'" "$result" "$value"
+        return 0
+        ;;
+    esac
+  done
 }
 
 # 通过 su 启动原生进程；sing-box 的最终 cgroup 归属由 Go 在启动时显式收敛。
 if command -v su > /dev/null 2>&1; then
-  exec su -c "$(sh_quote "$NETPROXY_BIN") __internal boot --module-dir $(sh_quote "$MODDIR")"
+  q_bin="$(sh_quote "$NETPROXY_BIN")"
+  q_dir="$(sh_quote "$MODDIR")"
+  exec su -c "$q_bin __internal boot --module-dir $q_dir"
 fi
 exec "$NETPROXY_BIN" __internal boot --module-dir "$MODDIR"
