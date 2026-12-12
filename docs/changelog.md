@@ -4,7 +4,24 @@
 
 本页收录 GitHub Releases 中发布的正式版本，按发布时间倒序排列；不包含持续更新的 `nightly Pre-release`。
 
-## 未发布
+## 版本 8.8.2（2026-12-12）
+
+### 内核与规则
+
+- 升级到 sing-box `v1.15.0-alpha.18-reF1nd`，同步更新内置 Android `arm64` 二进制、配置 Schema 与 Go 守护进程依赖。
+- 同步更新内置规则集：`Ads_AWAvenue.json`、`geoip/cn.srs`、`geosite/category-ads-all.srs`、`geosite/category-ai-!cn.srs` 与 `geosite/geolocation-!cn.srs`。
+- 默认 DNS 配置新增代理侧全量 AAAA 抑制（`type: predefined` 返回 `NOERROR` 空响应），彻底避免代理出口不支持 IPv6 时 `.org` 等双栈域名卡死或加载失败。
+
+### 界面与性能
+
+- 升级 Miuix 至 `0.9.5-rc06`，全面对齐 Miuix 0.9.5 / HyperOS 3 视觉语言：统一全局 `24.dp` 连续曲率圆角卡片、胶囊状态徽章、节点卡片三档圆润圆角、订阅流量胶囊进度条、设置页浅色圆角图标底托、日志页 Android 13+ 实时玻璃模糊标签栏与选中态过渡动效。
+- 优化仪表盘折线图绘制（下沉至 Draw 阶段并复用 `Path` / `Brush`）、列表与网格稳定 `key` / `contentType`、日志页惰性渲染及 SSE 字节统计，显著降低滑动与实时刷新重组开销。
+- 优化原生后台调度、`/proc/stat` CPU 采样、事件流按需开启与文件描述符上限，并保护 `sing-box` 进程免受 `lmkd` 误杀。
+
+### 修复与安全
+
+- 加固诊断导出与日志读取防符号链接，补全敏感字段脱敏规则，严格校验订阅与代理 URL 协议和主机。
+- 修复损坏连接凭据自动恢复、进程僵尸回收、订阅超时与周期换算 `int64` 溢出、ColorOS BPF 系统调用指针保活、含空格出站标签日志解析及多项边界缺陷。
 
 ### 安装
 

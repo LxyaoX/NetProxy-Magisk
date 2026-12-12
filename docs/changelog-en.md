@@ -3,7 +3,23 @@
 This page lists stable releases published on GitHub Releases, newest first. Nightly Pre-releases are not included.
 Earlier releases are documented in the [Chinese changelog](/changelog).
 
-## Unreleased
+## Version 8.8.2 (2026-12-12)
+
+### Core & Rules
+
+- Updated sing-box to `v1.15.0-alpha.18-reF1nd` across the bundled Android `arm64` binary, editor schema, and Go daemon dependencies.
+- Updated bundled rule-sets: `Ads_AWAvenue.json`, `geoip/cn.srs`, `geosite/category-ads-all.srs`, `geosite/category-ai-!cn.srs`, and `geosite/geolocation-!cn.srs`.
+- Enabled proxy-side AAAA suppression in the default DNS config (`type: predefined` returning empty `NOERROR`), preventing stalls on dual-stack domains (such as `.org`) when proxy outbounds lack IPv6.
+
+### UI & Performance
+
+- Updated Miuix to `0.9.5-rc06` and aligned all screens with Miuix 0.9.5 / HyperOS 3 aesthetics: unified `24.dp` squircle cards, capsule status pills, rounder node cards, animated subscription usage bars, rounded Settings icon tiles, Android 13+ live glass blur tabs on Logs, and smooth selection transitions.
+- Optimized dashboard chart drawing (Draw-phase interpolation with reused `Path`/`Brush`), stable list/grid keys & `contentType`, lazy raw log rendering, SSE byte accounting, and native CPU/event-stream hot paths; added `lmkd` protection and raised file descriptor limits for `sing-box`.
+
+### Fixes & Security
+
+- Hardened diagnostic export and log reading against symlinks, expanded redaction rules, and tightened subscription/proxy URL validation.
+- Fixed automatic recovery from corrupted credentials, zombie process reaping, `int64` overflow in timeout/interval conversions, ColorOS BPF syscall pointer liveness, spaced outbound tag log parsing, and additional edge cases.
 
 ### Installer
 
