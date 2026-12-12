@@ -1,5 +1,12 @@
 package com.fanjv.netproxy.feature.catalog.presentation.nodes.list.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -10,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -113,15 +121,24 @@ internal fun NodeCard(
                 modifier = Modifier.height(titleHeight),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val titleColor by animateColorAsState(
+                    targetValue = if (selected) colorScheme.primary else colorScheme.onSurface,
+                    animationSpec = tween(durationMillis = 180),
+                    label = "node_title_color",
+                )
                 Text(
                     text = title,
                     modifier = Modifier.weight(1f),
-                    color = if (selected) colorScheme.primary else colorScheme.onSurface,
+                    color = titleColor,
                     style = titleStyle,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (selected) {
+                AnimatedVisibility(
+                    visible = selected,
+                    enter = fadeIn(tween(160)) + scaleIn(tween(160), initialScale = 0.75f),
+                    exit = fadeOut(tween(120)) + scaleOut(tween(120), targetScale = 0.75f),
+                ) {
                     val okIcon = remember { MiuixIcons.Symbol.Ok.toImageVector() }
                     Icon(
                         imageVector = okIcon,
@@ -172,10 +189,10 @@ private fun latencyLabel(value: String): String = when (value) {
 @Composable
 private fun latencyColor(value: String): Color = when (value) {
     "testing..." -> colorScheme.primary
-    "failed", "timeout" -> if (MiuixTheme.isDynamicColor) colorScheme.error else Color(0xFFF72727)
+    "failed", "timeout" -> if (MiuixTheme.isDynamicColor) colorScheme.error else Color(0xFFE84545)
     else -> when (value.toIntOrNull() ?: Int.MAX_VALUE) {
-        in 0..799 -> Color(0xFF32A852)
-        in 800..1499 -> Color(0xFFE39A20)
-        else -> if (MiuixTheme.isDynamicColor) colorScheme.error else Color(0xFFF05252)
+        in 0..799 -> Color(0xFF2CC26B)
+        in 800..1499 -> Color(0xFFE8981A)
+        else -> if (MiuixTheme.isDynamicColor) colorScheme.error else Color(0xFFE84545)
     }
 }

@@ -1,6 +1,11 @@
 package com.fanjv.netproxy.feature.settings.presentation
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -101,14 +106,7 @@ internal fun SettingsScreen(
                             ArrowPreference(
                                 title = stringResource(R.string.inbound_settings),
                                 summary = stringResource(R.string.inbound_settings_summary),
-                                startAction = {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Router,
-                                        contentDescription = null,
-                                        modifier = Modifier.padding(end = 6.dp),
-                                        tint = colorScheme.onBackground
-                                    )
-                                },
+                                startAction = { SettingsIconBadge(Icons.Rounded.Router) },
                                 onClick = { navigator.push(Route.InboundSettings) }
                             )
                         },
@@ -116,14 +114,7 @@ internal fun SettingsScreen(
                             ArrowPreference(
                                 title = stringResource(R.string.network_matching),
                                 summary = stringResource(R.string.network_matching_summary),
-                                startAction = {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Wifi,
-                                        contentDescription = null,
-                                        modifier = Modifier.padding(end = 6.dp),
-                                        tint = colorScheme.onBackground
-                                    )
-                                },
+                                startAction = { SettingsIconBadge(Icons.Rounded.Wifi) },
                                 onClick = { navigator.push(Route.NetworkMatching) }
                             )
                         },
@@ -131,10 +122,7 @@ internal fun SettingsScreen(
                             ArrowPreference(
                                 title = stringResource(R.string.routing_rules),
                                 summary = stringResource(R.string.routing_rules_summary),
-                                startAction = {
-                                    Icon(Icons.AutoMirrored.Rounded.AltRoute, contentDescription = null,
-                                        modifier = Modifier.padding(end = 6.dp), tint = colorScheme.onBackground)
-                                },
+                                startAction = { SettingsIconBadge(Icons.AutoMirrored.Rounded.AltRoute) },
                                 onClick = { navigator.push(Route.RoutingRules) }
                             )
                         },
@@ -142,14 +130,7 @@ internal fun SettingsScreen(
                             ArrowPreference(
                                 title = stringResource(R.string.kernel_settings),
                                 summary = stringResource(R.string.kernel_settings_summary),
-                                startAction = {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Memory,
-                                        contentDescription = null,
-                                        modifier = Modifier.padding(end = 6.dp),
-                                        tint = colorScheme.onBackground
-                                    )
-                                },
+                                startAction = { SettingsIconBadge(Icons.Rounded.Memory) },
                                 onClick = { navigator.push(Route.KernelSettings) }
                             )
                         },
@@ -164,14 +145,7 @@ internal fun SettingsScreen(
                             SwitchPreference(
                                 title = stringResource(R.string.auto_start),
                                 summary = stringResource(R.string.auto_start_summary),
-                                startAction = {
-                                    Icon(
-                                        imageVector = Icons.Rounded.PowerSettingsNew,
-                                        contentDescription = null,
-                                        modifier = Modifier.padding(end = 6.dp),
-                                        tint = colorScheme.onBackground
-                                    )
-                                },
+                                startAction = { SettingsIconBadge(Icons.Rounded.PowerSettingsNew) },
                                 checked = settings.autoStartEnabled,
                                 enabled = settings.hasLoaded,
                                 onCheckedChange = { viewModel.setAutoStartEnabled(it) }
@@ -181,14 +155,7 @@ internal fun SettingsScreen(
                             ArrowPreference(
                                 title = stringResource(R.string.settings_theme),
                                 summary = stringResource(R.string.settings_theme_summary),
-                                startAction = {
-                                    Icon(
-                                        Icons.Rounded.Palette,
-                                        modifier = Modifier.padding(end = 6.dp),
-                                        contentDescription = null,
-                                        tint = colorScheme.onBackground
-                                    )
-                                },
+                                startAction = { SettingsIconBadge(Icons.Rounded.Palette) },
                                 onClick = { navigator.push(Route.ThemeSettings) }
                             )
                         })
@@ -203,28 +170,14 @@ internal fun SettingsScreen(
                         CardItem("logs") {
                             ArrowPreference(
                                 title = stringResource(R.string.logs),
-                                startAction = {
-                                    Icon(
-                                        imageVector = Icons.Rounded.BugReport,
-                                        contentDescription = null,
-                                        modifier = Modifier.padding(end = 6.dp),
-                                        tint = colorScheme.onBackground
-                                    )
-                                },
+                                startAction = { SettingsIconBadge(Icons.Rounded.BugReport) },
                                 onClick = { navigator.push(Route.Logs) }
                             )
                         },
                         CardItem("about") {
                             ArrowPreference(
                                 title = stringResource(R.string.about),
-                                startAction = {
-                                    Icon(
-                                        imageVector = Icons.Rounded.ContactPage,
-                                        contentDescription = null,
-                                        modifier = Modifier.padding(end = 6.dp),
-                                        tint = colorScheme.onBackground
-                                    )
-                                },
+                                startAction = { SettingsIconBadge(Icons.Rounded.ContactPage) },
                                 onClick = { navigator.push(Route.About) }
                             )
                         },
@@ -235,5 +188,26 @@ internal fun SettingsScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SettingsIconBadge(icon: ImageVector) {
+    Box(
+        modifier = Modifier
+            .padding(end = 10.dp)
+            .size(32.dp)
+            .background(
+                color = colorScheme.primary.copy(alpha = 0.12f),
+                shape = RoundedCornerShape(10.dp),
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+            tint = colorScheme.primary,
+        )
     }
 }

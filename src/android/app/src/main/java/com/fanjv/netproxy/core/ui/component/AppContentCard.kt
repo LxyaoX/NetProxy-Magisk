@@ -1,10 +1,13 @@
 package com.fanjv.netproxy.core.ui.component
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
@@ -33,8 +36,16 @@ internal fun AppContentCard(
 ) {
     val radius = cornerRadius + 4.dp
     val surface = colorScheme.surfaceContainer
-    val fill = if (selected) colorScheme.primary.copy(alpha = 0.14f).compositeOver(surface) else surface
-    val rim = if (selected) colorScheme.primary.copy(alpha = 0.55f) else contentCardRim()
+    val fill by animateColorAsState(
+        targetValue = if (selected) colorScheme.primary.copy(alpha = 0.12f).compositeOver(surface) else surface,
+        animationSpec = tween(durationMillis = 180),
+        label = "card_fill",
+    )
+    val rim by animateColorAsState(
+        targetValue = if (selected) colorScheme.primary.copy(alpha = 0.50f) else contentCardRim(),
+        animationSpec = tween(durationMillis = 180),
+        label = "card_rim",
+    )
     Card(
         modifier = modifier.border(
             width = 0.5.dp,
@@ -53,7 +64,7 @@ internal fun AppContentCard(
 }
 
 @Composable
-internal fun contentCardRim(): Color = colorScheme.onSurface.copy(alpha = 0.09f)
+internal fun contentCardRim(): Color = colorScheme.onSurface.copy(alpha = 0.08f)
 
 internal fun Modifier.contentCardSegmentRim(radius: Dp, first: Boolean, last: Boolean, color: Color): Modifier =
     drawWithCache {

@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,6 +19,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -49,13 +52,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.fanjv.netproxy.R
 import com.fanjv.netproxy.core.ui.component.AppContentCard
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Text
+import androidx.compose.ui.unit.Dp
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 
-private val DownloadColor = Color(0xFF2196F3)
-private val UploadColor = Color(0xFF4CAF50)
+private val DefaultDownloadColor = Color(0xFF0D84FF)
+private val UploadColor = Color(0xFF2CC26B)
 
 /** 服务状态、实时速率与最近流量趋势。 */
 @Composable
@@ -84,16 +89,23 @@ internal fun SpeedChartCard(
                 enter = expandVertically() + fadeIn(),
                 exit = shrinkVertically() + fadeOut()
             ) {
+                val downloadColor = if (MiuixTheme.isDynamicColor) colorScheme.primary else DefaultDownloadColor
                 Column {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp),
+                        thickness = Dp.Hairline,
+                        color = colorScheme.onSurface.copy(alpha = 0.08f),
+                    )
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp)
-                            .padding(bottom = 7.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            .padding(bottom = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        SpeedLabel(stringResource(R.string.dashboard_download), downloadSpeed, DownloadColor, Modifier.weight(1f))
-                        SpeedLabel(stringResource(R.string.dashboard_upload), uploadSpeed, UploadColor, Modifier.weight(1f), TextAlign.End)
+                        SpeedLabel(stringResource(R.string.dashboard_download), downloadSpeed, downloadColor, Modifier.weight(1f), Alignment.Start)
+                        SpeedLabel(stringResource(R.string.dashboard_upload), uploadSpeed, UploadColor, Modifier.weight(1f), Alignment.End)
                     }
                     Box(
                         modifier = Modifier
@@ -105,6 +117,7 @@ internal fun SpeedChartCard(
                     ) {
                         SpeedChart(
                             trafficSamples = trafficSamples,
+                            downloadColor = downloadColor,
                             modifier = Modifier.fillMaxSize()
                         )
                     }
@@ -115,26 +128,47 @@ internal fun SpeedChartCard(
 }
 
 @Composable
-private fun SpeedLabel(label: String, value: String, color: Color, modifier: Modifier, align: TextAlign = TextAlign.Start) {
+private fun SpeedLabel(
+    label: String,
+    value: String,
+    color: Color,
+    modifier: Modifier,
+    alignment: Alignment.Horizontal = Alignment.Start,
+) {
     val baseStyle = MiuixTheme.textStyles.body2
     val tabularStyle = remember(baseStyle) { baseStyle.copy(fontFeatureSettings = "tnum") }
-    Text(
-        text = buildAnnotatedString {
-            withStyle(SpanStyle(color = color)) { append(label) }
-            append("  ")
-            append(value)
-        },
+    Row(
         modifier = modifier,
-        style = tabularStyle,
-        color = colorScheme.onSurfaceVariantActions,
-        textAlign = align,
-    )
+        horizontalArrangement = Arrangement.spacedBy(
+            6.dp,
+            if (alignment == Alignment.End) Alignment.End else Alignment.Start
+        ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(6.dp)
+                .background(color, CircleShape)
+        )
+        Text(
+            text = buildAnnotatedString {
+                withStyle(SpanStyle(color = color)) { append(label) }
+                append(" ")
+                append(value)
+            },
+            style = tabularStyle,
+            color = colorScheme.onSurfaceVariantActions,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
 }
 
 /** 将最近一段流量采样绘制为双折线。 */
 @Composable
 private fun SpeedChart(
     trafficSamples: List<TrafficSample>,
+    downloadColor: Color,
     modifier: Modifier = Modifier
 ) {
     val geometry = remember(trafficSamples) { trafficChartGeometry(trafficSamples) }
@@ -162,8 +196,8 @@ private fun SpeedChart(
     }
     val linePath = remember { Path() }
     val fillPath = remember { Path() }
-    val downloadBrush = remember {
-        Brush.verticalGradient(listOf(DownloadColor.copy(alpha = 0.25f), Color.Transparent))
+    val downloadBrush = remember(downloadColor) {
+        Brush.verticalGradient(listOf(downloadColor.copy(alpha = 0.24f), Color.Transparent))
     }
     val uploadBrush = remember {
         Brush.verticalGradient(listOf(UploadColor.copy(alpha = 0.15f), Color.Transparent))
@@ -222,7 +256,7 @@ private fun SpeedChart(
             drawPath(path = fillPath, brush = brush)
             drawPath(path = linePath, color = color, style = lineStroke)
         }
-        drawSeries(fromGeometry.download, targetGeometry.download, DownloadColor, downloadBrush)
+        drawSeries(fromGeometry.download, targetGeometry.download, downloadColor, downloadBrush)
         drawSeries(fromGeometry.upload, targetGeometry.upload, UploadColor, uploadBrush)
     }
 }

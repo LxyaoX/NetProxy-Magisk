@@ -3,10 +3,12 @@ package com.fanjv.netproxy.feature.logs.presentation
 import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -290,7 +292,7 @@ internal fun LogsScreen(
                                     tabs = tabs,
                                     selectedIndex = selectedTabIndex,
                                     onSelect = { selectedTabIndex = it },
-                                    backdrop = null,
+                                    backdrop = backdrop?.takeIf { Build.VERSION.SDK_INT >= 33 },
                                     modifier = Modifier.fillMaxWidth(),
                                     colors = GlassTabRowDefaults.primaryColors().copy(
                                         selectedContentColor = MiuixTheme.colorScheme.onPrimary,
@@ -601,7 +603,7 @@ private fun LogBadge(text: String, tone: LogBadgeTone, modifier: Modifier = Modi
     val (backgroundColor, textColor) = logBadgeColors(tone)
     Box(
         modifier = modifier
-            .background(backgroundColor, RoundedCornerShape(4.dp))
+            .background(backgroundColor, RoundedCornerShape(6.dp))
             .padding(horizontal = 6.dp, vertical = 2.dp)
     ) {
         Text(
@@ -645,7 +647,12 @@ fun OutboundFlowView(flow: OutboundFlow) {
             .fillMaxWidth()
             .background(
                 MiuixTheme.colorScheme.surfaceContainer,
-                RoundedCornerShape(8.dp)
+                RoundedCornerShape(12.dp)
+            )
+            .border(
+                width = 0.5.dp,
+                color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f),
+                shape = RoundedCornerShape(12.dp),
             )
             .padding(10.dp)
     ) {

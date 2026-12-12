@@ -4,7 +4,15 @@ import android.icu.text.MeasureFormat
 import android.icu.util.Measure
 import android.icu.util.MeasureUnit
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -42,6 +50,7 @@ import com.fanjv.netproxy.core.ui.component.appBarOverscroll
 import com.fanjv.netproxy.core.ui.resolve
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Text
 import com.fanjv.netproxy.core.ui.component.AppTopAppBar as TopAppBar
 import top.yukonga.miuix.kmp.blur.layerBackdrop
@@ -153,6 +162,11 @@ internal fun CatalogDashboardScreen(
                             content = state.internalIp.takeUnless { it.isBlank() || it == "--" }
                                 ?: stringResource(R.string.dashboard_lan_ip_unavailable),
                         )
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            thickness = Dp.Hairline,
+                            color = colorScheme.onSurface.copy(alpha = 0.08f),
+                        )
                         val uploadTotal = formatBytes(state.uploadTotal)
                         val downloadTotal = formatBytes(state.downloadTotal)
                         InfoRow(
@@ -212,12 +226,12 @@ private fun SystemStatsSection(cpuUsage: Float, memoryUsage: Float) {
         ResourceUsageCard(
             modifier = Modifier.weight(1f),
             title = stringResource(R.string.cpu_usage),
-            value = "%.1f%%".format(cpuUsage),
+            percent = cpuUsage,
         )
         ResourceUsageCard(
             modifier = Modifier.weight(1f),
             title = stringResource(R.string.mem_usage),
-            value = "%.1f%%".format(memoryUsage),
+            percent = memoryUsage,
         )
     }
 }
@@ -226,25 +240,61 @@ private fun SystemStatsSection(cpuUsage: Float, memoryUsage: Float) {
 private fun ResourceUsageCard(
     modifier: Modifier,
     title: String,
-    value: String,
+    percent: Float,
 ) {
+    val clamped = (percent / 100f).coerceIn(0f, 1f)
+    val animatedProgress by animateFloatAsState(
+        targetValue = clamped,
+        animationSpec = tween(durationMillis = 350),
+        label = "usage_progress",
+    )
+    val targetAccent = when {
+        percent >= 90f -> colorScheme.error
+        percent >= 75f -> Color(0xFFE8981A)
+        else -> colorScheme.primary
+    }
+    val accent by animateColorAsState(
+        targetValue = targetAccent,
+        animationSpec = tween(durationMillis = 250),
+        label = "usage_accent",
+    )
     AppContentCard(
         modifier = modifier,
         insideMargin = PaddingValues(16.dp)
     ) {
         Text(
             text = title,
-            style = MiuixTheme.textStyles.body2,
-            color = colorScheme.onSurface,
-        )
-        val baseHeadline = MiuixTheme.textStyles.headline1
-        val valueStyle = remember(baseHeadline) { baseHeadline.copy(fontFeatureSettings = "tnum") }
-        Text(
-            text = value,
-            modifier = Modifier.padding(top = 8.dp),
-            style = valueStyle,
+            style = MiuixTheme.textStyles.footnote1,
             color = colorScheme.onSurfaceVariantSummary,
         )
+        val baseHeadline = MiuixTheme.textStyles.headline1
+        val valueStyle = remember(baseHeadline) {
+            baseHeadline.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum")
+        }
+        Text(
+            text = "%.1f%%".format(percent),
+            modifier = Modifier.padding(top = 6.dp),
+            style = valueStyle,
+            color = colorScheme.onSurface,
+        )
+        Box(
+            modifier = Modifier
+                .padding(top = 12.dp)
+                .fillMaxWidth()
+                .height(4.dp)
+                .clip(CircleShape)
+                .background(colorScheme.onSurface.copy(alpha = 0.08f))
+        ) {
+            if (animatedProgress > 0f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(animatedProgress)
+                        .height(4.dp)
+                        .clip(CircleShape)
+                        .background(accent)
+                )
+            }
+        }
     }
 }
 

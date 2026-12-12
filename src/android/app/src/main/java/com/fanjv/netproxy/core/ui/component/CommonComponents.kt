@@ -1,6 +1,7 @@
 package com.fanjv.netproxy.core.ui.component
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -155,9 +156,12 @@ fun WarningCard(
     onClick: (() -> Unit)? = null,
     action: (@Composable () -> Unit)? = null,
 ) {
+    val radius = CardDefaults.CornerRadius + 4.dp
+    val rimColor = (if (isDynamicColor) colorScheme.error else Color(0xFFE84545)).copy(alpha = 0.22f)
     Card(
-        modifier = modifier,
-        onClick = { onClick?.invoke() },
+        modifier = modifier.border(0.5.dp, rimColor, RoundedCornerShape(radius)),
+        cornerRadius = radius,
+        onClick = onClick,
         colors = CardDefaults.defaultColors(
             color = color ?: when {
                 isDynamicColor -> colorScheme.errorContainer
@@ -166,7 +170,7 @@ fun WarningCard(
             }
         ),
         showIndication = onClick != null,
-        pressFeedbackType = PressFeedbackType.Tilt
+        pressFeedbackType = if (onClick != null) PressFeedbackType.Sink else PressFeedbackType.None
     ) {
         Row(
             modifier = Modifier

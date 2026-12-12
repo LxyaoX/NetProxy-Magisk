@@ -1,7 +1,11 @@
 package com.fanjv.netproxy.feature.proxy.presentation
 
 import android.os.Build
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -87,12 +91,22 @@ internal fun PolicyGroupTabs(
         ) {
             itemsIndexed(labels) { index, label ->
                 val active = index == selectedTab
+                val tabBackground by animateColorAsState(
+                    targetValue = if (active) colors.primaryContainer else Color.Transparent,
+                    animationSpec = tween(durationMillis = 180),
+                    label = "policy_tab_bg",
+                )
+                val tabTextColor by animateColorAsState(
+                    targetValue = if (active) colors.onPrimaryContainer else colors.onSurface,
+                    animationSpec = tween(durationMillis = 180),
+                    label = "policy_tab_fg",
+                )
                 Box(
                     modifier = Modifier
                         .widthIn(min = minTabWidth, max = viewportWidth)
                         .fillMaxHeight()
                         .clip(tabShape)
-                        .then(if (active) Modifier.background(colors.primaryContainer) else Modifier)
+                        .background(tabBackground)
                         .selectable(selected = active, role = Role.Tab, onClick = { onSelect(index) })
                         .padding(horizontal = defaults.TabPaddingHorizontal),
                     contentAlignment = Alignment.Center,
@@ -100,7 +114,7 @@ internal fun PolicyGroupTabs(
                     Text(
                         text = label,
                         style = if (active) MiuixTheme.textStyles.subtitle else MiuixTheme.textStyles.body2,
-                        color = if (active) colors.onPrimaryContainer else colors.onSurface,
+                        color = tabTextColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
