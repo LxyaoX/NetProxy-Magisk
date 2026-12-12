@@ -3,6 +3,19 @@
 This page lists stable releases published on GitHub Releases, newest first. Nightly Pre-releases are not included.
 Earlier releases are documented in the [Chinese changelog](/changelog).
 
+## Version 8.8.3 (2026-12-12)
+
+### Flashing & Packaging Fix
+
+- Switched module ZIP compression from `XZ` (method 95) to universal standard `Deflate` (`-mm=Deflate -mx=9`) and added `unzip -tq` verification in CI, fixing `unzip: corrupted data / inflate error` when flashing on KernelSU, FinaSU, Magisk, and APatch BusyBox `unzip`.
+
+### Full-Repo Security Hardening & Bug Fixes
+
+- **Native Backend (Go)**: Eliminated the Worker PID lock TOCTOU window using atomic populated-directory rename; added missing `fsync` before atomic renames across config writes, rollbacks, and service/Wi-Fi state files; ensured direct subscription fetches (`update_via_proxy: "never"` and direct fallback) ignore environment proxy variables; preferred `/system/bin/cmd` on Android.
+- **Android Manager & Platform Helper**: Fixed `IllegalAccessException` on Android 8–9 (API 26–28) when constructing `ContentProviderClient` via reflection; handled `null` `UserInfo.name` and per-package `getApplicationLabel` failures during multi-user app listing; fixed auto-start toggle lockup after a failed save and stale `AppIcon` cache keys; validated subscription/icon URL path segments; restored Brazilian Portuguese (`pt-rBR`) resource packaging.
+- **Module Scripts**: Added POSIX single-quote escaping (`sh_quote`) for all `su -c` paths in `service.sh`, `action.sh`, and `customize.sh`; added `${TMPDIR:-/dev/tmp}` fallback, preserved caller `umask`, ran `api init` before `set_permissions` for proper SELinux labeling, and printed `api.log`/`check.log` on install failure.
+- **CI & Cleanup**: Scoped workflow permissions, removed direct expression interpolation in `run:` blocks, fixed OkHttp release URL and subpath Actions regex, and removed dead code along with 88 unused localized string entries.
+
 ## Version 8.8.2 (2026-12-12)
 
 ### Core & Rules

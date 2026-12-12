@@ -4,6 +4,19 @@
 
 本页收录 GitHub Releases 中发布的正式版本，按发布时间倒序排列；不包含持续更新的 `nightly Pre-release`。
 
+## 版本 8.8.3（2026-12-12）
+
+### 刷入与打包修复
+
+- 将模块 ZIP 压缩算法由 `XZ`（method 95）改为通用标准 `Deflate`（`-mm=Deflate -mx=9`），并新增 `unzip -tq` 兼容性校验，彻底修复 KernelSU / FinaSU / Magisk / APatch 内置 BusyBox `unzip` 刷入报 `corrupted data / inflate error` 的问题。
+
+### 全仓安全加固与缺陷修复
+
+- **原生后端（Go）**：以临时目录原子重命名消除 Worker PID 锁 TOCTOU 竞态；为配置写入、快照回滚与服务/Wi-Fi 状态补齐 `fsync`；修正订阅直连模式（`update_via_proxy: "never"` 与直连回退）不再继承环境代理变量；Android 环境下优先调用 `/system/bin/cmd`。
+- **Android 管理器与平台层**：修复 Android 8–9（API 26–28）反射构造 `ContentProviderClient` 的 `IllegalAccessException`；修复 `UserInfo.name` 为 `null` 导致多用户应用枚举反序列化崩溃并为 `getApplicationLabel` 增加异常兜底；修复自启开关保存失败后锁死与 `AppIcon` 图标缓存键未随 `iconKey` 刷新；加固订阅与图标 API 路径段校验；恢复巴西葡语（`pt-rBR`）654 条翻译打包。
+- **模块脚本**：为 `service.sh`、`action.sh`、`customize.sh` 中传入 `su -c` 的路径参数补充 POSIX 单引号安全转义；修复未设置 `TMPDIR` 时在只读 `/` 安装失败、恢复调用方 `umask`、提前执行 `api init` 以确保正确 SELinux 标签，并在配置检查失败时回显日志。
+- **CI 与清理**：收紧发布工作流权限并消除表达式直接注入，修正 OkHttp 仓库链接与 Actions 子路径更新检查正则，清理全仓冗余代码与 4 种语言共 88 条未引用字符串资源。
+
 ## 版本 8.8.2（2026-12-12）
 
 ### 内核与规则

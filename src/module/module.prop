@@ -1,6 +1,6 @@
 id=netproxy
 name=NetProxy
-version=v8.8.2
+version=v8.8.3
 versionCode=6
 author=Fanju&Lxyao
 description=基于 sing-box 内核的透明代理工具
