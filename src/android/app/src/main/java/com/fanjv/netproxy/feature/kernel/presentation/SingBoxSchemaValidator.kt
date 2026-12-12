@@ -514,11 +514,6 @@ private fun List<SingBoxSchemaIssue>.compactSchemaIssues(): List<SingBoxSchemaIs
         .take(MAX_VISIBLE_SCHEMA_ISSUES)
 }
 
-private fun JsonElement?.asSchemaObject(): JsonObject? = this as? JsonObject
-
-private fun JsonElement?.asSchemaArray(): List<JsonObject> =
-    (this as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
-
 private fun JsonElement?.asStringSet(): Set<String> =
     (this as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.toSet()
 
@@ -552,9 +547,6 @@ private fun valueMatchesTypes(value: JsonElement, allowedTypes: Set<String>): Bo
 
 private fun displayJsonValue(value: JsonElement): String =
     if (value is JsonPrimitive && value.isString) "\"${value.content}\"" else value.toString()
-
-private fun escapeJsonPointerSegment(value: String): String =
-    value.replace("~", "~0").replace("/", "~1")
 
 private const val MAX_ISSUES_PER_PATH = 3
 private const val MAX_VISIBLE_SCHEMA_ISSUES = 20

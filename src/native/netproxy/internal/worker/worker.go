@@ -22,7 +22,7 @@ import (
 	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/subscription"
 )
 
-const defaultServiceSecret = "singbox"
+const defaultServiceSecret = serviceapi.DefaultSecret
 
 const (
 	workerTransientRetryBase = time.Minute
@@ -125,7 +125,7 @@ func NewOptions(root string) Options {
 		Root:           root,
 		ProgressDir:    layout.ProgressDir(),
 		PIDFile:        layout.WorkerPID(),
-		ServiceAddress: "127.0.0.1:9090",
+		ServiceAddress: serviceapi.DefaultAddress,
 		ServiceSecret:  defaultServiceSecret,
 		Now:            time.Now,
 	}

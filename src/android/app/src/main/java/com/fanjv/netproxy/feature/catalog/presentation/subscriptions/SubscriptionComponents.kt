@@ -1,6 +1,13 @@
 package com.fanjv.netproxy.feature.catalog.presentation.subscriptions
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -8,12 +15,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.fanjv.netproxy.R
 import com.fanjv.netproxy.core.ui.component.AppBottomSheet as OverlayBottomSheet
+import com.fanjv.netproxy.core.ui.component.StatusTag
 import com.fanjv.netproxy.core.ui.component.chromeIcon
 import com.fanjv.netproxy.feature.catalog.model.CatalogGroupSummary
 import java.time.Instant
@@ -96,6 +107,59 @@ internal fun subscriptionBadge(
         expire > 0 && expire <= now -> SubscriptionUpdateStatus.Expired
         subscription.lastSuccessAt.isBlank() -> SubscriptionUpdateStatus.NeverUpdated
         else -> null
+    }
+}
+
+private val SubscriptionUsageWarningColor = Color(0xFFE8981A)
+
+@Composable
+internal fun SubscriptionStatusBadge(status: SubscriptionUpdateStatus) {
+    val (background, foreground) = when (status) {
+        SubscriptionUpdateStatus.Updating -> colorScheme.primaryContainer to colorScheme.onPrimaryContainer
+        SubscriptionUpdateStatus.Failed, SubscriptionUpdateStatus.Expired ->
+            colorScheme.errorContainer to colorScheme.onErrorContainer
+        SubscriptionUpdateStatus.NeverUpdated -> colorScheme.secondaryContainer to colorScheme.onSecondaryContainer
+    }
+    StatusTag(stringResource(status.label), backgroundColor = background, contentColor = foreground)
+}
+
+@Composable
+internal fun SubscriptionUsageBar(
+    used: Long,
+    total: Long,
+    modifier: Modifier = Modifier,
+) {
+    val ratio = (used.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+    val animatedRatio by animateFloatAsState(
+        targetValue = ratio,
+        animationSpec = tween(durationMillis = 320),
+        label = "sub_usage_progress",
+    )
+    val barColor by animateColorAsState(
+        targetValue = when {
+            ratio >= 0.90f -> colorScheme.error
+            ratio >= 0.75f -> SubscriptionUsageWarningColor
+            else -> colorScheme.primary
+        },
+        animationSpec = tween(durationMillis = 240),
+        label = "sub_usage_color",
+    )
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(4.dp)
+            .clip(CircleShape)
+            .background(colorScheme.onSurface.copy(alpha = 0.08f))
+    ) {
+        if (animatedRatio > 0f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(animatedRatio)
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(barColor)
+            )
+        }
     }
 }
 

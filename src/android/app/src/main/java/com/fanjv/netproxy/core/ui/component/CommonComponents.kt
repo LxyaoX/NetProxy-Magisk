@@ -36,6 +36,7 @@ import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
+import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Back
@@ -43,6 +44,10 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.isDynamicColor
+
+/** 存在模糊背板时自动附加 layerBackdrop，避免各页面重复空判断。 */
+internal fun Modifier.optionalLayerBackdrop(backdrop: LayerBackdrop?): Modifier =
+    if (backdrop != null) layerBackdrop(backdrop) else this
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
 /**

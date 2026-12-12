@@ -133,41 +133,14 @@ func Edit(ctx context.Context, options EditOptions) (EditResult, error) {
 			metadata.Name = name
 		}
 	}
-	if options.URL != nil {
-		if err := validateEditText(*options.URL); err != nil {
-			return EditResult{}, err
-		}
-		if strings.TrimSpace(*options.URL) == "" {
-			return EditResult{}, &Error{Code: "subscription.edit_invalid", Message: "订阅 URL 不能为空"}
-		}
-		if metadata.URL != *options.URL {
-			metadata.URL = *options.URL
-			metadata.ETag = ""
-			metadata.LastModified = ""
-			requiresUpdate = true
-		}
+	if err := applyStringEdit(&metadata.URL, options.URL, "订阅 URL 不能为空", &metadata, &requiresUpdate); err != nil {
+		return EditResult{}, err
 	}
-	if options.UserAgent != nil {
-		if err := validateEditText(*options.UserAgent); err != nil {
-			return EditResult{}, err
-		}
-		if metadata.UserAgent != *options.UserAgent {
-			metadata.UserAgent = *options.UserAgent
-			metadata.ETag = ""
-			metadata.LastModified = ""
-			requiresUpdate = true
-		}
+	if err := applyStringEdit(&metadata.UserAgent, options.UserAgent, "", &metadata, &requiresUpdate); err != nil {
+		return EditResult{}, err
 	}
-	if options.HWID != nil {
-		if err := validateEditText(*options.HWID); err != nil {
-			return EditResult{}, err
-		}
-		if metadata.HWID != *options.HWID {
-			metadata.HWID = *options.HWID
-			metadata.ETag = ""
-			metadata.LastModified = ""
-			requiresUpdate = true
-		}
+	if err := applyStringEdit(&metadata.HWID, options.HWID, "", &metadata, &requiresUpdate); err != nil {
+		return EditResult{}, err
 	}
 	if options.CustomHeaders != nil {
 		for key, value := range *options.CustomHeaders {
@@ -201,35 +174,15 @@ func Edit(ctx context.Context, options EditOptions) (EditResult, error) {
 			requiresUpdate = true
 		}
 	}
-	if options.Include != nil {
-		if err := validateEditText(*options.Include); err != nil {
-			return EditResult{}, err
-		}
-		if metadata.Include != *options.Include {
-			metadata.Include = *options.Include
-			metadata.ETag = ""
-			metadata.LastModified = ""
-			requiresUpdate = true
-		}
+	if err := applyStringEdit(&metadata.Include, options.Include, "", &metadata, &requiresUpdate); err != nil {
+		return EditResult{}, err
 	}
-	if options.Exclude != nil {
-		if err := validateEditText(*options.Exclude); err != nil {
-			return EditResult{}, err
-		}
-		if metadata.Exclude != *options.Exclude {
-			metadata.Exclude = *options.Exclude
-			metadata.ETag = ""
-			metadata.LastModified = ""
-			requiresUpdate = true
-		}
+	if err := applyStringEdit(&metadata.Exclude, options.Exclude, "", &metadata, &requiresUpdate); err != nil {
+		return EditResult{}, err
 	}
-	if options.AllowInsecure != nil {
-		if metadata.AllowInsecure != *options.AllowInsecure {
-			metadata.AllowInsecure = *options.AllowInsecure
-			metadata.ETag = ""
-			metadata.LastModified = ""
-			requiresUpdate = true
-		}
+	if options.AllowInsecure != nil && metadata.AllowInsecure != *options.AllowInsecure {
+		metadata.AllowInsecure = *options.AllowInsecure
+		invalidateSubscriptionCache(&metadata, &requiresUpdate)
 	}
 	if options.Timeout != nil {
 		if metadata.Timeout != *options.Timeout {
@@ -341,6 +294,29 @@ func sameEditMetadata(left, right catalog.Metadata) bool {
 		left.Timeout == right.Timeout &&
 		left.Revision == right.Revision &&
 		left.CreatedAt == right.CreatedAt
+}
+
+func invalidateSubscriptionCache(metadata *catalog.Metadata, requiresUpdate *bool) {
+	metadata.ETag = ""
+	metadata.LastModified = ""
+	*requiresUpdate = true
+}
+
+func applyStringEdit(dst *string, src *string, requiredMsg string, metadata *catalog.Metadata, requiresUpdate *bool) error {
+	if src == nil {
+		return nil
+	}
+	if err := validateEditText(*src); err != nil {
+		return err
+	}
+	if requiredMsg != "" && strings.TrimSpace(*src) == "" {
+		return &Error{Code: "subscription.edit_invalid", Message: requiredMsg}
+	}
+	if *dst != *src {
+		*dst = *src
+		invalidateSubscriptionCache(metadata, requiresUpdate)
+	}
+	return nil
 }
 
 func validateEditText(value string) error {

@@ -14,6 +14,8 @@ readonly MODULE_ID=netproxy
 readonly CONFIG_ENTRIES="config/module.json config/inbound/inbound.json config/singbox/config.json config/singbox/rules/local"
 # 覆盖用户数据前留一份安装包模板，空的配置分区用它恢复。
 readonly TEMPLATE_CONFIGS="config/module.json config/inbound/inbound.json config/singbox/config.json"
+readonly PRIVATE_DIRS="config data runtime logs"
+readonly CONFIG_LOCK_FILES="config/inbound/inbound.json.lock config/module.json.lock config/singbox/config.json.lock"
 readonly EXECUTABLE_FILES="bin/sing-box bin/netproxyctl action.sh netproxyctl service.sh uninstall.sh"
 
 INSTALL_MODE=fresh
@@ -225,7 +227,7 @@ set_directory_permissions() {
 set_permissions() {
   chown -R 0:0 "$MODPATH" && chcon -R u:object_r:system_file:s0 "$MODPATH" || return 1
   local entry
-  for entry in config data runtime logs; do
+  for entry in $PRIVATE_DIRS; do
     set_directory_permissions "$MODPATH/$entry" 0700 0600 || return 1
   done
   # 不能先把用户配置设为公开可读，再收紧权限；中途失败会暴露凭据。
@@ -552,7 +554,7 @@ commit_hot_update() {
   rm -f "$MODPATH/data"/.catalog.netproxy-*.lock || return 1
   # 等待中的 Go 命令必须继续使用原来的锁，而不是目录切换后的第二个锁。
   if has_existing_user_data; then
-    for entry in config/inbound/inbound.json.lock config/module.json.lock config/singbox/config.json.lock; do
+    for entry in $CONFIG_LOCK_FILES; do
       ln -f "$LIVE_DIR/$entry" "$MODPATH/$entry" || return 1
     done
     for entry in "$LIVE_DIR/data"/.catalog.netproxy-*.lock; do
@@ -677,12 +679,22 @@ print_title "安装模块"
 ui_print "  安装完成前请勿修改模块配置、节点或订阅"
 synchronize_user_data && repair_empty_config \
   || { print_error "保留用户数据或恢复空配置失败"; exit 1; }
-NETPROXY_MODULE_DIR="$MODPATH" "$MODPATH/bin/netproxyctl" api init > "$INSTALL_TMP/api.log" 2>&1 \
-  || { print_error "管理接口凭据初始化失败，未替换当前模块"; [ ! -s "$INSTALL_TMP/api.log" ] || while IFS= read -r line; do ui_print "  $line"; done < "$INSTALL_TMP/api.log"; exit 1; }
+run_stage_ctl_or_fail() {
+  local log_file="$INSTALL_TMP/$1" err_msg="$2" line
+  shift 2
+  if ! NETPROXY_MODULE_DIR="$MODPATH" "$MODPATH/bin/netproxyctl" "$@" > "$log_file" 2>&1; then
+    print_error "$err_msg"
+    if [ -s "$log_file" ]; then
+      while IFS= read -r line; do ui_print "  $line"; done < "$log_file"
+    fi
+    exit 1
+  fi
+}
+
+run_stage_ctl_or_fail api.log "管理接口凭据初始化失败，未替换当前模块" api init
 set_permissions || { print_error "权限设置失败，未替换当前模块"; exit 1; }
 if [ "${BOOTMODE:-false}" = true ]; then
-  NETPROXY_MODULE_DIR="$MODPATH" "$MODPATH/bin/netproxyctl" config check > "$INSTALL_TMP/check.log" 2>&1 \
-    || { print_error "配置检查失败，未替换当前模块；请检查安装模式与当前配置"; [ ! -s "$INSTALL_TMP/check.log" ] || while IFS= read -r line; do ui_print "  $line"; done < "$INSTALL_TMP/check.log"; exit 1; }
+  run_stage_ctl_or_fail check.log "配置检查失败，未替换当前模块；请检查安装模式与当前配置" config check
   print_ok "模块配置检查通过"
 fi
 

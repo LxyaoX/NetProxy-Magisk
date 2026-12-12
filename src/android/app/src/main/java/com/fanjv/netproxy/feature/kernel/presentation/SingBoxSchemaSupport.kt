@@ -44,7 +44,7 @@ internal class SingBoxEditorSchema(private val load: () -> JsonObject) {
     }
 
     fun forDocument(documentId: String): SingBoxEditorSchema =
-        if (documentId == "inbound" || documentId.startsWith("inbound/")) {
+        if (documentId.isInboundDocumentId()) {
             SingBoxEditorSchema { editorSchema(root.getOrThrow(), documentId) }
         } else this
 }
@@ -171,7 +171,7 @@ private class JsonSourceIndexer(
             val key = consumeString()
             skipWhitespace()
             require(consumeIf(':')) { "对象字段缺少冒号" }
-            parseValue("$path/${escapePointerSegment(key)}")
+            parseValue("$path/${escapeJsonPointerSegment(key)}")
             skipWhitespace()
             if (consumeIf('}')) return
             require(consumeIf(',')) { "对象字段缺少逗号" }
@@ -251,5 +251,10 @@ private class JsonSourceIndexer(
     }
 }
 
-private fun escapePointerSegment(value: String): String =
+internal fun escapeJsonPointerSegment(value: String): String =
     value.replace("~", "~0").replace("/", "~1")
+
+internal fun JsonElement?.asSchemaObject(): JsonObject? = this as? JsonObject
+
+internal fun JsonElement?.asSchemaArray(): List<JsonObject> =
+    (this as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }

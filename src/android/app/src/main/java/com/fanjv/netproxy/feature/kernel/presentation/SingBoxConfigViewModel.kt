@@ -52,7 +52,7 @@ internal class SingBoxConfigViewModel(
                                     id = document.id,
                                     filename = document.filename,
                                     category = when {
-                                        document.id == "inbound" || document.id.startsWith("inbound/") -> SingBoxDocumentCategory.Inbound
+                                        document.id.isInboundDocumentId() -> SingBoxDocumentCategory.Inbound
                                         document.category == "rules" -> SingBoxDocumentCategory.LocalRule
                                         document.category == "runtime" -> SingBoxDocumentCategory.Runtime
                                         else -> SingBoxDocumentCategory.Config
@@ -131,7 +131,7 @@ internal class SingBoxConfigViewModel(
                     if (request != documentRequest) return@launch
                     val state = _state.value
                     check(state.activeDocumentId == id && expectedRevision.isNotEmpty())
-                    if (id == "inbound" || id.startsWith("inbound/")) {
+                    if (id.isInboundDocumentId()) {
                         inboundRepository.apply(id, content, expectedRevision).revision
                     } else repository.apply(id, content, expectedRevision)
                 }

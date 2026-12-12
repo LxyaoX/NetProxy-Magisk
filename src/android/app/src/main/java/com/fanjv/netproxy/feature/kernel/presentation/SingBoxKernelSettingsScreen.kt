@@ -197,7 +197,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.documentSection(
 
 @Composable
 internal fun documentTitle(document: SingBoxDocument): String = when (
-    if (document.id == "inbound" || document.id.startsWith("inbound/")) document.id
+    if (document.id.isInboundDocumentId()) document.id
     else document.section.ifEmpty { document.id }
 ) {
     "inbound" -> stringResource(R.string.inbound_full_json)

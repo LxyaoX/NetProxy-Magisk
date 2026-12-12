@@ -14,6 +14,7 @@ import (
 	moduleapp "github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/module"
 	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/paths"
 	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/service"
+	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/serviceapi"
 	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/worker"
 )
 
@@ -31,8 +32,8 @@ func runWorker(ctx context.Context, args []string) error {
 	moduleConfig := flags.String("module-config", "", "模块配置文件")
 	apiConfig := flags.String("api-config", "", "HTTP API 配置文件")
 	singBox := flags.String("sing-box", "", "sing-box 二进制路径")
-	serviceAddress := flags.String("service-address", "127.0.0.1:9090", "Service API 地址")
-	serviceSecret := flags.String("service-secret", "singbox", "Service API 密钥")
+	serviceAddress := flags.String("service-address", serviceapi.DefaultAddress, "Service API 地址")
+	serviceSecret := flags.String("service-secret", serviceapi.DefaultSecret, "Service API 密钥")
 	if err := flags.Parse(args[1:]); err != nil {
 		return err
 	}

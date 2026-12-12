@@ -7,15 +7,14 @@ import (
 	"io"
 	"net"
 	"os"
-	"path/filepath"
 	"regexp"
-	"runtime"
 	"sort"
 	"strings"
 
 	"encoding/json/jsontext"
 	json "encoding/json/v2"
 
+	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/atomicfile"
 	"github.com/sagernet/sing-box/option"
 	providerparser "github.com/sagernet/sing-box/provider/parser"
 	SJSON "github.com/sagernet/sing/common/json"
@@ -148,47 +147,7 @@ func SaveAtomicAllowEmpty(ctx context.Context, path string, document Document) e
 }
 
 func WriteAtomic(path string, content []byte, mode os.FileMode) error {
-	directory := filepath.Dir(path)
-	if err := os.MkdirAll(directory, 0o700); err != nil {
-		return err
-	}
-	temporary, err := os.CreateTemp(directory, ".netproxy-*.tmp")
-	if err != nil {
-		return err
-	}
-	temporaryPath := temporary.Name()
-	committed := false
-	defer func() {
-		_ = temporary.Close()
-		if !committed {
-			_ = os.Remove(temporaryPath)
-		}
-	}()
-	if err := temporary.Chmod(mode); err != nil {
-		return err
-	}
-	if _, err := temporary.Write(content); err != nil {
-		return err
-	}
-	if err := temporary.Sync(); err != nil {
-		return err
-	}
-	if err := temporary.Close(); err != nil {
-		return err
-	}
-	if err := os.Rename(temporaryPath, path); err != nil {
-		if runtime.GOOS != "windows" || !errors.Is(err, os.ErrExist) {
-			return err
-		}
-		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
-		if err := os.Rename(temporaryPath, path); err != nil {
-			return err
-		}
-	}
-	committed = true
-	return nil
+	return atomicfile.Write(path, content, ".netproxy-*.tmp", mode)
 }
 
 func Validate(document Document) error {

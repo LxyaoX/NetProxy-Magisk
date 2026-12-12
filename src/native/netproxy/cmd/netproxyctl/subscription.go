@@ -65,15 +65,9 @@ func (c *cli) subscription(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
-		headers := map[string]string{}
-		if *headersFile != "" {
-			content, readErr := os.ReadFile(*headersFile)
-			if readErr != nil {
-				return readErr
-			}
-			if err := json.Unmarshal(content, &headers); err != nil {
-				return err
-			}
+		headers, err := readHeadersJSONFile(*headersFile)
+		if err != nil {
+			return err
 		}
 		updated, err := moduleapp.AddSubscription(ctx, moduleapp.SubscriptionOptions{Options: options, Name: *name, URL: *urlValue, UserAgent: *userAgent, HWID: *hwid, Headers: headers, AutoUpdate: *autoUpdate, UpdateInterval: seconds, IntervalSource: "user", UpdateViaProxy: *viaProxy, Include: *include, Exclude: *exclude, AllowInsecure: *allowInsecure, Timeout: *timeout})
 		if err != nil {
@@ -99,18 +93,15 @@ func (c *cli) subscription(ctx context.Context, args []string) error {
 		}
 		var headers *map[string]string
 		if *headersFile != "" {
-			content, readErr := os.ReadFile(*headersFile)
-			if readErr != nil {
-				return readErr
-			}
-			value := map[string]string{}
-			if err := json.Unmarshal(content, &value); err != nil {
+			value, err := readHeadersJSONFile(*headersFile)
+			if err != nil {
 				return err
 			}
 			headers = &value
 		}
+		setFlags := visitedFlags(flags)
 		var intervalSeconds *int64
-		if flagWasSet(flags, "interval") {
+		if setFlags["interval"] {
 			value, err := catalog.DurationToSeconds(*interval)
 			if err != nil {
 				return err
@@ -118,37 +109,37 @@ func (c *cli) subscription(ctx context.Context, args []string) error {
 			intervalSeconds = &value
 		}
 		edit := subscription.EditOptions{Now: time.Now(), CustomHeaders: headers}
-		if flagWasSet(flags, "name") {
+		if setFlags["name"] {
 			edit.Name = name
 		}
-		if flagWasSet(flags, "url") {
+		if setFlags["url"] {
 			edit.URL = urlValue
 		}
-		if flagWasSet(flags, "user-agent") {
+		if setFlags["user-agent"] {
 			edit.UserAgent = userAgent
 		}
-		if flagWasSet(flags, "hwid") {
+		if setFlags["hwid"] {
 			edit.HWID = hwid
 		}
-		if flagWasSet(flags, "auto-update") {
+		if setFlags["auto-update"] {
 			edit.AutoUpdate = autoUpdate
 		}
 		if intervalSeconds != nil {
 			edit.UpdateInterval = intervalSeconds
 		}
-		if flagWasSet(flags, "via-proxy") {
+		if setFlags["via-proxy"] {
 			edit.UpdateViaProxy = viaProxy
 		}
-		if flagWasSet(flags, "include") {
+		if setFlags["include"] {
 			edit.Include = include
 		}
-		if flagWasSet(flags, "exclude") {
+		if setFlags["exclude"] {
 			edit.Exclude = exclude
 		}
-		if flagWasSet(flags, "allow-insecure") {
+		if setFlags["allow-insecure"] {
 			edit.AllowInsecure = allowInsecure
 		}
-		if flagWasSet(flags, "download-timeout") {
+		if setFlags["download-timeout"] {
 			edit.Timeout = timeout
 		}
 		edited, err := moduleapp.EditSubscription(ctx, options, positionals[0], edit)
@@ -231,6 +222,29 @@ func (c *cli) subscription(ctx context.Context, args []string) error {
 		return nil
 	}
 	return usageError(fmt.Sprintf("未知 sub 操作 %q", action))
+}
+
+func readHeadersJSONFile(path string) (map[string]string, error) {
+	headers := map[string]string{}
+	if path == "" {
+		return headers, nil
+	}
+	content, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(content, &headers); err != nil {
+		return nil, err
+	}
+	return headers, nil
+}
+
+func visitedFlags(flags *flag.FlagSet) map[string]bool {
+	visited := make(map[string]bool)
+	flags.Visit(func(current *flag.Flag) {
+		visited[current.Name] = true
+	})
+	return visited
 }
 
 func flagWasSet(flags *flag.FlagSet, name string) bool {

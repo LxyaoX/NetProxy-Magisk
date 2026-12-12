@@ -6,6 +6,15 @@ import (
 	"os"
 )
 
+const (
+	StateStopped   = "stopped"
+	StatePreparing = "preparing"
+	StateStarting  = "starting"
+	StateReady     = "ready"
+	StateStopping  = "stopping"
+	StateFailed    = "failed"
+)
+
 type RecordedState struct {
 	Schema              int    `json:"schema"`
 	State               string `json:"state"`
@@ -19,7 +28,7 @@ type RecordedState struct {
 }
 
 func ReadRecordedState(path string) (RecordedState, error) {
-	stopped := RecordedState{Schema: 1, State: "stopped"}
+	stopped := RecordedState{Schema: 1, State: StateStopped}
 	content, err := os.ReadFile(path)
 	if os.IsNotExist(err) {
 		return stopped, nil
@@ -39,7 +48,7 @@ func ReadRecordedState(path string) (RecordedState, error) {
 
 func ValidRecordedState(value string) bool {
 	switch value {
-	case "stopped", "preparing", "starting", "ready", "stopping", "failed":
+	case StateStopped, StatePreparing, StateStarting, StateReady, StateStopping, StateFailed:
 		return true
 	default:
 		return false

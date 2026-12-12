@@ -1,6 +1,9 @@
 package com.fanjv.netproxy.feature.kernel.presentation
 
 /** sing-box 配置工作台中的文件分类。 */
+/** 判断文档标识是否属于入站配置（总配置或分区）。 */
+internal fun String.isInboundDocumentId(): Boolean = this == "inbound" || startsWith("inbound/")
+
 enum class SingBoxDocumentCategory {
     Config,
     Inbound,

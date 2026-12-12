@@ -242,10 +242,10 @@ func normalizeOptions(options Options) Options {
 		options.SingBoxConfig = paths.SingBoxConfig(layout.SingBoxDir())
 	}
 	if options.ServiceAddress == "" {
-		options.ServiceAddress = "127.0.0.1:9090"
+		options.ServiceAddress = serviceapi.DefaultAddress
 	}
 	if options.ServiceSecret == "" {
-		options.ServiceSecret = "singbox"
+		options.ServiceSecret = serviceapi.DefaultSecret
 	}
 	if options.RequestTimeout <= 0 {
 		options.RequestTimeout = 8 * time.Second

@@ -66,23 +66,46 @@ type eventHub struct {
 	stateCache eventStateCache
 }
 
-func (s *Server) streamEvents(w http.ResponseWriter, r *http.Request) {
-	topics := allTopics
-	if value := r.URL.Query().Get("topics"); value != "" {
-		topics = 0
-		for name := range strings.SplitSeq(value, ",") {
-			switch name {
-			case "status":
-				topics |= topicStatus
-			case "groups":
-				topics |= topicGroups
-			case "subscriptions":
-				topics |= topicSubscriptions
-			default:
-				s.fail(w, r.Context(), invalid("事件主题只能为 status、groups、subscriptions"))
-				return
-			}
+const (
+	maxEventSubscribers   = 8
+	eventClientBufferSize = 8
+	sseWriteTimeout       = 10 * time.Second
+	sseHeartbeatInterval  = 10 * time.Second
+)
+
+func parseEventTopics(raw string) (int, error) {
+	if raw == "" {
+		return allTopics, nil
+	}
+	topics := 0
+	for name := range strings.SplitSeq(raw, ",") {
+		switch name {
+		case "status":
+			topics |= topicStatus
+		case "groups":
+			topics |= topicGroups
+		case "subscriptions":
+			topics |= topicSubscriptions
+		default:
+			return 0, invalid("事件主题只能为 status、groups、subscriptions")
 		}
+	}
+	return topics, nil
+}
+
+func writeSSEChunk(w http.ResponseWriter, controller *http.ResponseController, payload []byte) error {
+	_ = controller.SetWriteDeadline(time.Now().Add(sseWriteTimeout))
+	if _, err := w.Write(payload); err != nil {
+		return err
+	}
+	return controller.Flush()
+}
+
+func (s *Server) streamEvents(w http.ResponseWriter, r *http.Request) {
+	topics, err := parseEventTopics(r.URL.Query().Get("topics"))
+	if err != nil {
+		s.fail(w, r.Context(), err)
+		return
 	}
 	if _, ok := w.(http.Flusher); !ok {
 		s.fail(w, r.Context(), invalid("此连接不支持实时输出"))
@@ -110,14 +133,14 @@ func (s *Server) streamEvents(w http.ResponseWriter, r *http.Request) {
 		s.events = h
 		h.mu.Lock()
 	}
-	if len(h.clients) >= 8 {
+	if len(h.clients) >= maxEventSubscribers {
 		h.mu.Unlock()
 		s.eventMu.Unlock()
 		s.fail(w, r.Context(), busy())
 		return
 	}
 	first := len(h.clients) == 0
-	client := &eventSubscriber{topics: topics, messages: make(chan eventMessage, 8), done: make(chan struct{}), seen: make(map[string]bool)}
+	client := &eventSubscriber{topics: topics, messages: make(chan eventMessage, eventClientBufferSize), done: make(chan struct{}), seen: make(map[string]bool)}
 	h.clients[client] = struct{}{}
 	h.mu.Unlock()
 	s.eventMu.Unlock()
@@ -145,14 +168,10 @@ func (s *Server) streamEvents(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Connection", "keep-alive")
 	controller := http.NewResponseController(w)
 	_ = controller.SetReadDeadline(time.Time{})
-	_ = controller.SetWriteDeadline(time.Now().Add(10 * time.Second))
-	if _, err := fmt.Fprint(w, ": connected\n\n"); err != nil {
+	if err := writeSSEChunk(w, controller, []byte(": connected\n\n")); err != nil {
 		return
 	}
-	if err := controller.Flush(); err != nil {
-		return
-	}
-	heartbeat := time.NewTicker(10 * time.Second)
+	heartbeat := time.NewTicker(sseHeartbeatInterval)
 	defer heartbeat.Stop()
 	for {
 		select {
@@ -166,25 +185,15 @@ func (s *Server) streamEvents(w http.ResponseWriter, r *http.Request) {
 			if !h.validEvent(event) {
 				continue
 			}
-			_ = controller.SetWriteDeadline(time.Now().Add(10 * time.Second))
-			var writeErr error
-			if len(event.frame) > 0 {
-				_, writeErr = w.Write(event.frame)
-			} else {
-				_, writeErr = fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event.name, event.content)
+			payload := event.frame
+			if len(payload) == 0 {
+				payload = fmt.Appendf(nil, "event: %s\ndata: %s\n\n", event.name, event.content)
 			}
-			if writeErr != nil {
-				return
-			}
-			if err := controller.Flush(); err != nil {
+			if err := writeSSEChunk(w, controller, payload); err != nil {
 				return
 			}
 		case <-heartbeat.C:
-			_ = controller.SetWriteDeadline(time.Now().Add(10 * time.Second))
-			if _, err := fmt.Fprint(w, ": heartbeat\n\n"); err != nil {
-				return
-			}
-			if err := controller.Flush(); err != nil {
+			if err := writeSSEChunk(w, controller, []byte(": heartbeat\n\n")); err != nil {
 				return
 			}
 		}

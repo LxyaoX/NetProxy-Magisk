@@ -64,6 +64,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fanjv.netproxy.R
+import com.fanjv.netproxy.core.ui.inboundErrorMessageRes
 import com.fanjv.netproxy.core.ui.component.AppDialogButton
 import com.fanjv.netproxy.core.ui.component.DialogActionRole
 import com.fanjv.netproxy.core.ui.component.AppSnackbarHost
@@ -272,17 +273,12 @@ internal fun SingBoxJsonEditScreen(
                     snackbarHostState.showSnackbar(savedMessage)
                 }
             } else {
-                saveErrorText = if (result.errorCode == "config.conflict") {
-                    resources.getString(R.string.inbound_conflict)
-                } else if (result.errorCode == "inbound.not_confirmed") {
-                    resources.getString(R.string.inbound_apply_unconfirmed)
-                } else if (result.errorCode == "inbound.restart_required") {
-                    resources.getString(R.string.inbound_restart_required)
-                } else if (result.restored) {
-                    resources.getString(R.string.json_save_rolled_back)
-                } else {
-                    resources.getString(R.string.json_save_failed_summary)
-                }
+                saveErrorText = inboundErrorMessageRes(result.errorCode)?.let(resources::getString)
+                    ?: if (result.restored) {
+                        resources.getString(R.string.json_save_rolled_back)
+                    } else {
+                        resources.getString(R.string.json_save_failed_summary)
+                    }
                 saveFailureDetail = listOfNotNull(
                     saveErrorText,
                     result.errorMessage?.takeIf(String::isNotBlank),

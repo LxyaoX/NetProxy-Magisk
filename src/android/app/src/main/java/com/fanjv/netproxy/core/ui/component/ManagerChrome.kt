@@ -68,6 +68,25 @@ internal fun AppDialogButton(
     }
 }
 
+/** 统一双按钮对话框底栏，保持取消与确认按钮等宽与一致间距。 */
+@Composable
+internal fun AppDialogButtons(
+    cancelText: String,
+    confirmText: String,
+    onCancel: () -> Unit,
+    onConfirm: () -> Unit,
+    modifier: Modifier = Modifier,
+    confirmEnabled: Boolean = true,
+    cancelEnabled: Boolean = true,
+    confirmRole: DialogActionRole = DialogActionRole.Primary,
+) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        AppDialogButton(cancelText, onClick = onCancel, modifier = Modifier.weight(1f), enabled = cancelEnabled)
+        AppDialogButton(confirmText, onClick = onConfirm, modifier = Modifier.weight(1f),
+            enabled = confirmEnabled, role = confirmRole)
+    }
+}
+
 internal fun Modifier.appBarOverscroll(scroll: ScrollBehavior) =
     overScrollVertical(onOffsetChanged = { scroll.state.overscrollOffset = it })
 

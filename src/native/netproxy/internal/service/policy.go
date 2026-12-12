@@ -96,9 +96,7 @@ func ReadConfiguredPolicyGroups(ctx context.Context, options Options) (PolicySna
 	wanted := make(map[string]bool)
 	useAll := false
 	for index, item := range identities {
-		switch item.Type {
-		case "selector", "urltest", "loadbalance":
-		default:
+		if !isPolicyGroupType(item.Type) {
 			continue
 		}
 		group := &groupConfigs[index]
@@ -159,9 +157,7 @@ func ReadConfiguredPolicyGroups(ctx context.Context, options Options) (PolicySna
 		providerNodeProtocols[providerTag] = nodeMap
 	}
 	for index, item := range identities {
-		switch item.Type {
-		case "selector", "urltest", "loadbalance":
-		default:
+		if !isPolicyGroupType(item.Type) {
 			continue
 		}
 		if item.Tag == "" {
@@ -219,7 +215,8 @@ func ReadConfiguredPolicyGroups(ctx context.Context, options Options) (PolicySna
 			}
 			seenProviders[reference] = true
 			entry := providersByName[reference]
-			if entry == nil || slices.Contains(nativeProviders, reference) {
+			_, isNativeProvider := nativeProviderSet[reference]
+			if entry == nil || isNativeProvider {
 				group.UnavailableProviders = append(group.UnavailableProviders, reference)
 				continue
 			}
@@ -351,6 +348,15 @@ func confirmPolicyCore(ctx context.Context, options Options, state RecordedState
 		return policyError("core_changed", "核心已变化，请刷新后再试")
 	}
 	return nil
+}
+
+func isPolicyGroupType(groupType string) bool {
+	switch groupType {
+	case "selector", "urltest", "loadbalance":
+		return true
+	default:
+		return false
+	}
 }
 
 func policyError(code, message string) error { return &Error{Code: "policy." + code, Message: message} }

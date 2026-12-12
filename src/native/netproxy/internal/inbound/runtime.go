@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 
+	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/atomicfile"
 	"github.com/sagernet/sing-box/option"
 )
 
@@ -245,31 +246,15 @@ func WriteAtomic(ctx context.Context, path string, config Config) ([]PackageRef,
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return nil, err
-	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".inbound-")
+	tmpPath, err := atomicfile.WriteTemp(filepath.Dir(path), ".inbound-", append(content, '\n'), 0o600)
 	if err != nil {
 		return nil, err
 	}
-	defer os.Remove(tmp.Name())
-	defer tmp.Close()
-	if err = tmp.Chmod(0o600); err == nil {
-		_, err = tmp.Write(append(content, '\n'))
-	}
-	if err == nil {
-		err = tmp.Sync()
-	}
-	if closeErr := tmp.Close(); err == nil {
-		err = closeErr
-	}
-	if err != nil {
-		return nil, err
-	}
+	defer os.Remove(tmpPath)
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if err := os.Rename(tmp.Name(), path); err != nil {
+	if err := atomicfile.Rename(tmpPath, path); err != nil {
 		return nil, err
 	}
 	return built.MissingPackages, nil

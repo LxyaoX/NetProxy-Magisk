@@ -28,6 +28,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fanjv.netproxy.R
 import com.fanjv.netproxy.core.di.netProxyViewModel
 import com.fanjv.netproxy.core.ui.component.AppDialogButton
+import com.fanjv.netproxy.core.ui.component.AppDialogButtons
+import com.fanjv.netproxy.core.ui.component.optionalLayerBackdrop
+import com.fanjv.netproxy.core.ui.inboundErrorMessageRes
 import com.fanjv.netproxy.core.ui.component.DialogActionRole
 import com.fanjv.netproxy.core.ui.component.dialogTextFieldColors
 import top.yukonga.miuix.kmp.glass.GlassTextField
@@ -40,7 +43,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.*
-import top.yukonga.miuix.kmp.blur.layerBackdrop
 import com.fanjv.netproxy.core.ui.component.AppDialog as OverlayDialog
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.CheckboxLocation
@@ -132,7 +134,7 @@ internal fun InboundSettingsScreen(
             }
         },
     ) { padding ->
-        Box(Modifier.then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)) {
+        Box(Modifier.optionalLayerBackdrop(backdrop)) {
             if (state.snapshot == null && !state.hasPendingChanges) {
                 ContentStatus(padding, stringResource(R.string.inbound_read_failed), loading = state.isInitialLoading)
             } else LazyColumn(
@@ -142,12 +144,7 @@ internal fun InboundSettingsScreen(
                 overscrollEffect = null
             ) {
                 if (state.error.isNotBlank() || state.errorCode.isNotBlank()) item("error") {
-                    val error = when (state.errorCode) {
-                        "config.conflict" -> stringResource(R.string.inbound_conflict)
-                        "inbound.not_confirmed" -> stringResource(R.string.inbound_apply_unconfirmed)
-                        "inbound.restart_required" -> stringResource(R.string.inbound_restart_required)
-                        else -> state.error
-                    }
+                    val error = inboundErrorMessageRes(state.errorCode)?.let { stringResource(it) } ?: state.error
                     Text(
                         error,
                         modifier = Modifier.padding(14.dp),
@@ -465,9 +462,12 @@ private fun FieldDialog(field: FieldEdit, state: InboundUiState, show: Boolean, 
 @Composable
 private fun DialogButtons(cancel: () -> Unit, enabled: Boolean = true, modifier: Modifier = Modifier,
     confirmLabel: String, confirm: () -> Unit) {
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        AppDialogButton(stringResource(android.R.string.cancel), onClick = cancel, modifier = Modifier.weight(1f))
-        AppDialogButton(confirmLabel, onClick = confirm, modifier = Modifier.weight(1f),
-            enabled = enabled, role = DialogActionRole.Primary)
-    }
+    AppDialogButtons(
+        cancelText = stringResource(android.R.string.cancel),
+        confirmText = confirmLabel,
+        onCancel = cancel,
+        onConfirm = confirm,
+        modifier = modifier,
+        confirmEnabled = enabled,
+    )
 }

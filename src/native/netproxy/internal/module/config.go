@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/atomicfile"
 	moduleconfig "github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/config"
 	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/inbound"
 	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/paths"
@@ -322,27 +323,11 @@ func applyConfigLocked(ctx context.Context, options Options, target, destination
 			return "", err
 		}
 	}
-	candidate, err := os.CreateTemp(filepath.Dir(destination), ".config-candidate-")
+	candidatePath, err := atomicfile.WriteTemp(filepath.Dir(destination), ".config-candidate-", content, 0o600)
 	if err != nil {
 		return "", err
 	}
-	candidatePath := candidate.Name()
 	defer os.Remove(candidatePath)
-	if err := candidate.Chmod(0o600); err != nil {
-		_ = candidate.Close()
-		return "", err
-	}
-	if _, err := candidate.Write(content); err != nil {
-		_ = candidate.Close()
-		return "", err
-	}
-	if err := candidate.Sync(); err != nil {
-		_ = candidate.Close()
-		return "", err
-	}
-	if err := candidate.Close(); err != nil {
-		return "", err
-	}
 	var moduleConfig moduleconfig.ModuleConfig
 	if inboundTarget {
 		err = validateInboundTree(ctx, options, candidatePath, content, section)
@@ -461,12 +446,12 @@ func applyConfigLocked(ctx context.Context, options Options, target, destination
 		// revision 对应锁内最终内容。
 		applied, err := ReadConfig(options, target)
 		if err != nil {
-			return "", rollbackAfterCommitFailure(ctx, options, transaction, err)
+			return "", rollbackAfterCommitFailure(options, transaction, err)
 		}
 		revision = applied["revision"]
 	}
 	if err := transaction.commit(); err != nil {
-		return "", rollbackAfterCommitFailure(ctx, options, transaction, err)
+		return "", rollbackAfterCommitFailure(options, transaction, err)
 	}
 	if moduleTarget {
 		_ = worker.Wake(workerOptions(options))
@@ -494,7 +479,7 @@ func confirmedConfigBackend(ctx context.Context, options Options) (string, error
 	return state.ActiveBackend, nil
 }
 
-func rollbackAfterCommitFailure(ctx context.Context, options Options, transaction *configApplyTransaction, commitErr error) error {
+func rollbackAfterCommitFailure(options Options, transaction *configApplyTransaction, commitErr error) error {
 	return rollbackConfigApply(options, transaction, fmt.Errorf("提交配置事务失败: %w", commitErr))
 }
 

@@ -48,8 +48,16 @@ public final class Main {
     // 证书指纹取自 .github/signing/testkey.x509.pem；轮换签名材料时必须同时改这一行。
     public static final String MANAGER_CERTIFICATE_SHA256 = "a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc";
     private static final String AUTHORITY = MANAGER_PACKAGE + ".connection";
+    private static final String OP_APPS = "apps";
+    private static final String OP_PROVISION = "provision";
+    private static final String DEFAULT_FONT_FAMILY = "sans-serif";
+    private static final String EXTERNAL_PROVIDER_TAG = "NetProxy";
     private static final int INPUT_LIMIT = 64 * 1024;
     private static final int ICON_SIZE = 128;
+    private static final int ICON_FILE_MODE = 0600;
+    private static final int UID_PER_USER = 100_000;
+    private static final int MAX_USER_ID = 21_474;
+    private static final int SHA256_HEX_LENGTH = 64;
     private static final Pattern ICON_FILE_PATTERN = Pattern.compile("[a-f0-9]{64}\\.png");
     private static final Pattern ICON_TEMP_PATTERN = Pattern.compile("[a-f0-9]{64}\\.png\\..+\\.tmp");
 
@@ -64,15 +72,12 @@ public final class Main {
             if (Process.myUid() != 0) throw new SecurityException();
             JSONObject request = new JSONObject(readInput());
             String operation = request.getString("operation");
-            Looper.prepareMainLooper();
-            Class<?> threadClass = Class.forName("android.app.ActivityThread");
-            Object thread = threadClass.getMethod("systemMain").invoke(null);
-            Context context = (Context) threadClass.getMethod("getSystemContext").invoke(thread);
+            Context context = createSystemContext();
             Object result;
-            if ("apps".equals(operation)) {
+            if (OP_APPS.equals(operation)) {
                 if (request.has("user_id") || request.has("size")) throw new IllegalArgumentException();
                 result = apps(context, new File(request.getString("icon_cache")));
-            } else if ("provision".equals(operation)) {
+            } else if (OP_PROVISION.equals(operation)) {
                 result = provision(context, request.getJSONObject("connection"));
             } else {
                 throw new IllegalArgumentException();
@@ -101,21 +106,49 @@ public final class Main {
         return new String(output.toByteArray(), StandardCharsets.UTF_8);
     }
 
-    private static JSONObject apps(Context context, File cache) throws Exception {
+    private static Context createSystemContext() throws Exception {
+        Looper.prepareMainLooper();
+        Class<?> threadClass = Class.forName("android.app.ActivityThread");
+        Object thread = threadClass.getMethod("systemMain").invoke(null);
+        return (Context) threadClass.getMethod("getSystemContext").invoke(thread);
+    }
+
+    private static void bootstrapSystemFonts() throws Exception {
         // 延迟字体的原始句柄可为 0，由框架 setDefault 解析并注册实际字体。
         Field fontMap = Typeface.class.getDeclaredField("sSystemFontMap");
         fontMap.setAccessible(true);
         Map<?, ?> fonts = (Map<?, ?>) fontMap.get(null);
-        Typeface font = fonts == null ? null : (Typeface) fonts.get("sans-serif");
+        Typeface font = fonts == null ? null : (Typeface) fonts.get(DEFAULT_FONT_FAMILY);
         if (font == null) {
             Typeface.class.getMethod("loadPreinstalledSystemFontMap").invoke(null);
             fonts = (Map<?, ?>) fontMap.get(null);
-            font = fonts == null ? null : (Typeface) fonts.get("sans-serif");
+            font = fonts == null ? null : (Typeface) fonts.get(DEFAULT_FONT_FAMILY);
         }
         if (font == null) throw new IllegalStateException();
         Method setDefault = Typeface.class.getDeclaredMethod("setDefault", Typeface.class);
         setDefault.setAccessible(true);
         setDefault.invoke(null, font);
+    }
+
+    private static Context createUserContext(Context context, int userId) throws Exception {
+        return (Context) Context.class.getMethod("createContextAsUser", UserHandle.class, int.class)
+            .invoke(context, UserHandle.getUserHandleForUid(userId * UID_PER_USER), 0);
+    }
+
+    private static void pruneIconCache(File cache, Set<String> retained) {
+        File[] files = cache.listFiles();
+        if (files == null) return;
+        for (File file : files) {
+            String name = file.getName();
+            if ((ICON_FILE_PATTERN.matcher(name).matches() && !retained.contains(name))
+                || ICON_TEMP_PATTERN.matcher(name).matches()) {
+                file.delete();
+            }
+        }
+    }
+
+    private static JSONObject apps(Context context, File cache) throws Exception {
+        bootstrapSystemFonts();
         UserManager manager = context.getSystemService(UserManager.class);
         List<?> users = (List<?>) UserManager.class.getMethod("getUsers").invoke(manager);
         JSONArray result = new JSONArray();
@@ -125,9 +158,8 @@ public final class Main {
             for (Object user : users) {
                 Class<?> type = user.getClass();
                 int id = type.getField("id").getInt(user);
-                if (id < 0 || id > 21474) throw new IllegalArgumentException();
-                Context userContext = (Context) Context.class.getMethod("createContextAsUser", UserHandle.class, int.class)
-                    .invoke(context, UserHandle.getUserHandleForUid(id * 100000), 0);
+                if (id < 0 || id > MAX_USER_ID) throw new IllegalArgumentException();
+                Context userContext = createUserContext(context, id);
                 String userName = (String) type.getField("name").get(user);
                 result.put(userApps(userContext, id, cache, retained, workers)
                     .put("id", id).put("name", userName != null ? userName : ""));
@@ -136,11 +168,7 @@ public final class Main {
             workers.shutdownNow();
         }
         // 全部用户查询成功后才清理，共用目录不能按单个用户的清单删除。
-        File[] files = cache.listFiles();
-        if (files != null) for (File file : files) {
-            String name = file.getName();
-            if ((ICON_FILE_PATTERN.matcher(name).matches() && !retained.contains(name)) || ICON_TEMP_PATTERN.matcher(name).matches()) file.delete();
-        }
+        pruneIconCache(cache, retained);
         return new JSONObject().put("users", result);
     }
 
@@ -188,7 +216,7 @@ public final class Main {
             try {
                 if (!target.isFile() || target.length() == 0) writeIcon(manager, info, ICON_SIZE, target);
                 retained.add(name);
-                iconKey = name.substring(0, 64);
+                iconKey = name.substring(0, SHA256_HEX_LENGTH);
             } catch (Exception unavailable) {
                 // 单个应用资源损坏或卸载不应阻止其他应用展示。
             }
@@ -208,7 +236,7 @@ public final class Main {
             drawable.setBounds(0, 0, size, size);
             drawable.draw(new Canvas(image));
             try (FileOutputStream output = new FileOutputStream(temporary)) {
-                Os.fchmod(output.getFD(), 0600);
+                Os.fchmod(output.getFD(), ICON_FILE_MODE);
                 if (!image.compress(Bitmap.CompressFormat.PNG, 100, output)) throw new IllegalStateException();
             }
             Os.rename(temporary.getPath(), target.getPath());
@@ -221,7 +249,7 @@ public final class Main {
     private static ProviderInfo verifyManager(PackageManager manager) throws Exception {
         int flags = Build.VERSION.SDK_INT >= 28 ? PackageManager.GET_SIGNING_CERTIFICATES : PackageManager.GET_SIGNATURES;
         PackageInfo installed = manager.getPackageInfo(MANAGER_PACKAGE, flags);
-        if (installed.applicationInfo == null || installed.applicationInfo.uid / 100000 != 0) throw new SecurityException();
+        if (installed.applicationInfo == null || installed.applicationInfo.uid / UID_PER_USER != 0) throw new SecurityException();
         String[] packages = manager.getPackagesForUid(installed.applicationInfo.uid);
         if (packages == null || packages.length != 1 || !MANAGER_PACKAGE.equals(packages[0])) throw new SecurityException();
         Signature[] signers = Build.VERSION.SDK_INT >= 28
@@ -229,9 +257,46 @@ public final class Main {
             : installed.signatures;
         if (signers == null || signers.length != 1 || !MANAGER_CERTIFICATE_SHA256.equals(digest(signers[0].toByteArray()))) throw new SecurityException();
         ProviderInfo provider = manager.resolveContentProvider(AUTHORITY, 0);
-        if (provider == null || !MANAGER_PACKAGE.equals(provider.packageName) || provider.applicationInfo == null
-            || provider.applicationInfo.uid != installed.applicationInfo.uid || provider.exported) throw new SecurityException();
+        verifyProviderInfo(provider, installed.applicationInfo.uid);
         return provider;
+    }
+
+    private static void verifyProviderInfo(ProviderInfo provider, int expectedUid) {
+        if (provider == null || !MANAGER_PACKAGE.equals(provider.packageName) || provider.exported
+            || provider.applicationInfo == null || provider.applicationInfo.uid != expectedUid) {
+            throw new SecurityException();
+        }
+    }
+
+    private static Object acquireExternalProvider(Class<?> activityType, Object activity, IBinder token) throws Exception {
+        return Build.VERSION.SDK_INT >= 29
+            ? activityType.getMethod("getContentProviderExternal", String.class, int.class, IBinder.class, String.class)
+                .invoke(activity, AUTHORITY, 0, token, EXTERNAL_PROVIDER_TAG)
+            : activityType.getMethod("getContentProviderExternal", String.class, int.class, IBinder.class)
+                .invoke(activity, AUTHORITY, 0, token);
+    }
+
+    private static ContentProviderClient openProviderClient(Context context, Object remote) throws Exception {
+        Class<?> providerType = Class.forName("android.content.IContentProvider");
+        if (Build.VERSION.SDK_INT >= 29) {
+            return (ContentProviderClient) ContentProviderClient.class
+                .getConstructor(ContentResolver.class, providerType, String.class, boolean.class)
+                .newInstance(context.getContentResolver(), remote, AUTHORITY, true);
+        }
+        java.lang.reflect.Constructor<ContentProviderClient> constructor =
+            ContentProviderClient.class.getDeclaredConstructor(ContentResolver.class, providerType, boolean.class);
+        constructor.setAccessible(true);
+        return constructor.newInstance(context.getContentResolver(), remote, true);
+    }
+
+    private static void releaseExternalProvider(Class<?> activityType, Object activity, IBinder token) throws Exception {
+        if (Build.VERSION.SDK_INT >= 29) {
+            activityType.getMethod("removeContentProviderExternalAsUser", String.class, IBinder.class, int.class)
+                .invoke(activity, AUTHORITY, token, 0);
+        } else {
+            activityType.getMethod("removeContentProviderExternal", String.class, IBinder.class)
+                .invoke(activity, AUTHORITY, token);
+        }
     }
 
     private static JSONObject provision(Context context, JSONObject connection) throws Exception {
@@ -241,52 +306,28 @@ public final class Main {
         Object activity = Class.forName("android.app.ActivityManager").getMethod("getService").invoke(null);
         IBinder token = new Binder();
         // app_process 不在应用进程表中，必须使用系统外部 Provider 入口，并显式归还引用。
-        Object holder = Build.VERSION.SDK_INT >= 29
-            ? activityType.getMethod("getContentProviderExternal", String.class, int.class, IBinder.class, String.class)
-                .invoke(activity, AUTHORITY, 0, token, "NetProxy")
-            : activityType.getMethod("getContentProviderExternal", String.class, int.class, IBinder.class)
-                .invoke(activity, AUTHORITY, 0, token);
+        Object holder = acquireExternalProvider(activityType, activity, token);
         if (holder == null) throw new IllegalStateException();
         try {
             ProviderInfo expected = verifyManager(manager);
             ProviderInfo bound = (ProviderInfo) holder.getClass().getField("info").get(holder);
-            if (bound == null || !MANAGER_PACKAGE.equals(bound.packageName) || bound.exported
-                || bound.applicationInfo == null
-                || bound.applicationInfo.uid != expected.applicationInfo.uid) throw new SecurityException();
+            verifyProviderInfo(bound, expected.applicationInfo.uid);
             Object remote = holder.getClass().getField("provider").get(holder);
-            Class<?> providerType = Class.forName("android.content.IContentProvider");
-            ContentProviderClient client;
-            if (Build.VERSION.SDK_INT >= 29) {
-                client = (ContentProviderClient) ContentProviderClient.class
-                    .getConstructor(ContentResolver.class, providerType, String.class, boolean.class)
-                    .newInstance(context.getContentResolver(), remote, AUTHORITY, true);
-            } else {
-                java.lang.reflect.Constructor<ContentProviderClient> constructor =
-                    ContentProviderClient.class.getDeclaredConstructor(ContentResolver.class, providerType, boolean.class);
-                constructor.setAccessible(true);
-                client = constructor.newInstance(context.getContentResolver(), remote, true);
-            }
-            try (ContentProviderClient provider = client) {
+            try (ContentProviderClient provider = openProviderClient(context, remote)) {
                 Bundle extras = new Bundle();
                 extras.putString("connection", connection.toString());
-                Bundle reply = provider.call("provision", null, extras);
+                Bundle reply = provider.call(OP_PROVISION, null, extras);
                 if (reply == null || !reply.getBoolean("accepted")) throw new IllegalStateException();
             }
         } finally {
-            if (Build.VERSION.SDK_INT >= 29) {
-                activityType.getMethod("removeContentProviderExternalAsUser", String.class, IBinder.class, int.class)
-                    .invoke(activity, AUTHORITY, token, 0);
-            } else {
-                activityType.getMethod("removeContentProviderExternal", String.class, IBinder.class)
-                    .invoke(activity, AUTHORITY, token);
-            }
+            releaseExternalProvider(activityType, activity, token);
         }
         return new JSONObject().put("delivered", true);
     }
 
     private static String digest(byte[] bytes) throws Exception {
         byte[] hash = MessageDigest.getInstance("SHA-256").digest(bytes);
-        StringBuilder text = new StringBuilder(64);
+        StringBuilder text = new StringBuilder(SHA256_HEX_LENGTH);
         for (byte value : hash) {
             text.append(Character.forDigit((value >>> 4) & 15, 16));
             text.append(Character.forDigit(value & 15, 16));

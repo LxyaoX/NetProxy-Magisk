@@ -18,6 +18,10 @@ import (
 )
 
 const (
+	// DefaultAddress 与 DefaultSecret 是本地 sing-box Service API 的默认监听地址与凭据。
+	DefaultAddress = "127.0.0.1:9090"
+	DefaultSecret  = "singbox"
+
 	methodGetVersion          = "/daemon.StartedService/GetVersion"
 	methodGetStartedAt        = "/daemon.StartedService/GetStartedAt"
 	methodSubscribeStatus     = "/daemon.StartedService/SubscribeStatus"

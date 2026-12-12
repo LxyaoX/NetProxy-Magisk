@@ -2,14 +2,7 @@ package com.fanjv.netproxy.feature.catalog.presentation.subscriptions
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -69,7 +62,6 @@ import com.fanjv.netproxy.core.ui.component.BlurredBar
 import com.fanjv.netproxy.core.ui.component.ContentStatus
 import com.fanjv.netproxy.core.ui.component.DialogActionRole
 import com.fanjv.netproxy.core.ui.component.SnackbarNoticeEffect
-import com.fanjv.netproxy.core.ui.component.StatusTag
 import com.fanjv.netproxy.core.ui.component.appBarOverscroll
 import com.fanjv.netproxy.core.ui.component.dialogTextFieldColors
 import com.fanjv.netproxy.core.ui.component.rememberAppSnackbarHostState
@@ -321,51 +313,11 @@ private fun CatalogGroupCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            if (status != null) {
-                val (background, foreground) = when (status) {
-                    SubscriptionUpdateStatus.Updating -> colorScheme.primaryContainer to colorScheme.onPrimaryContainer
-                    SubscriptionUpdateStatus.Failed, SubscriptionUpdateStatus.Expired ->
-                        colorScheme.errorContainer to colorScheme.onErrorContainer
-                    SubscriptionUpdateStatus.NeverUpdated -> colorScheme.secondaryContainer to colorScheme.onSecondaryContainer
-                }
-                StatusTag(stringResource(status.label), backgroundColor = background, contentColor = foreground)
-            }
+            if (status != null) SubscriptionStatusBadge(status)
         }
 
         if (isSubscription && total > 0L) {
-            val ratio = (used.toFloat() / total.toFloat()).coerceIn(0f, 1f)
-            val animatedRatio by animateFloatAsState(
-                targetValue = ratio,
-                animationSpec = tween(durationMillis = 320),
-                label = "sub_usage_progress",
-            )
-            val barColor by animateColorAsState(
-                targetValue = when {
-                    ratio >= 0.90f -> colorScheme.error
-                    ratio >= 0.75f -> Color(0xFFE8981A)
-                    else -> colorScheme.primary
-                },
-                animationSpec = tween(durationMillis = 240),
-                label = "sub_usage_color",
-            )
-            Box(
-                modifier = Modifier
-                    .padding(top = 10.dp)
-                    .fillMaxWidth()
-                    .height(4.dp)
-                    .clip(CircleShape)
-                    .background(colorScheme.onSurface.copy(alpha = 0.08f))
-            ) {
-                if (animatedRatio > 0f) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(animatedRatio)
-                            .height(4.dp)
-                            .clip(CircleShape)
-                            .background(barColor)
-                    )
-                }
-            }
+            SubscriptionUsageBar(used = used, total = total, modifier = Modifier.padding(top = 10.dp))
         }
 
         HorizontalDivider(

@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 
+	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/atomicfile"
 	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/processlock"
 )
 
@@ -80,16 +81,7 @@ func Initialize(ctx context.Context, path string) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	file, err := os.CreateTemp(filepath.Dir(path), ".api-")
-	if err != nil {
-		return Config{}, err
-	}
-	defer os.Remove(file.Name())
-	_, writeErr := file.Write(append(content, '\n'))
-	if err := errors.Join(writeErr, file.Sync(), file.Close()); err != nil {
-		return Config{}, err
-	}
-	if err := os.Rename(file.Name(), path); err != nil {
+	if err := atomicfile.Write(path, append(content, '\n'), ".api-", 0o600); err != nil {
 		return Config{}, err
 	}
 	return config, nil

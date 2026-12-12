@@ -426,27 +426,9 @@ func Update(ctx context.Context, options UpdateOptions) (Result, error) {
 	if err := writeProgress(options.ProgressDir, options.GroupID, "apply", "正在应用订阅更新"); err != nil {
 		return updateFailure(ctx, options, metadata, groupDir, started, response, "subscription.progress_write_failed", "订阅状态写入失败", err)
 	}
-	var commitReleaseRoot func()
-	commitReleaseRoot, err = catalog.AcquireRoot(ctx, options.Root)
+	current, commitReleaseRoot, err := acquireCommitSnapshot(ctx, options, filepath.Join(groupDir, "meta.json"), initialSnapshot)
 	if err != nil {
-		clearProgress(options.ProgressDir, options.GroupID)
-		return Result{}, &Error{Code: "subscription.busy", Message: "订阅或 Catalog 正在被其他进程使用", Data: err.Error()}
-	}
-	if err := catalog.RecoverLocked(options.Root); err != nil {
-		commitReleaseRoot()
-		clearProgress(options.ProgressDir, options.GroupID)
-		return Result{}, &Error{Code: "subscription.recovery_failed", Message: "恢复未完成订阅事务失败", Data: err.Error()}
-	}
-	current, err := catalog.LoadMetadataLocked(filepath.Join(groupDir, "meta.json"), options.GroupID)
-	if err != nil {
-		commitReleaseRoot()
-		clearProgress(options.ProgressDir, options.GroupID)
-		return Result{}, &Error{Code: "subscription.metadata_read_failed", Message: "读取订阅元数据失败", Data: err.Error()}
-	}
-	if !sameUpdateSnapshot(current, initialSnapshot) {
-		commitReleaseRoot()
-		clearProgress(options.ProgressDir, options.GroupID)
-		return Result{}, updateConflict(options.GroupID, initialSnapshot, current)
+		return Result{}, err
 	}
 	if current.RuntimeSyncPending != initialSnapshot.RuntimeSyncPending ||
 		current.RuntimeSyncState != initialSnapshot.RuntimeSyncState ||
@@ -482,33 +464,58 @@ func Update(ctx context.Context, options UpdateOptions) (Result, error) {
 	}
 	commitReleaseRoot()
 
-	if err := appendHistoryChecked(groupDir, map[string]any{
+	return finishWithHistory(options, groupDir, Result{
+		GroupID: options.GroupID, NodeCount: metadata.NodeCount, Revision: metadata.Revision,
+		StructureChanged: oldHasNodes != (metadata.NodeCount > 0), UsedProxy: usedProxy,
+		Persisted: true, RuntimeSyncState: RuntimeSyncNotRunning, RuntimeSyncPending: metadata.RuntimeSyncPending,
+	}, map[string]any{
 		"at": formatTime(options.Now), "ok": true, "code": "subscription.updated",
 		"node_count": metadata.NodeCount, "revision": metadata.Revision,
 		"duration_seconds": int64(time.Since(started).Seconds()),
 		"diagnostics":      metadata.LastDiagnostics,
-	}); err != nil {
-		clearProgress(options.ProgressDir, options.GroupID)
-		return Result{GroupID: options.GroupID, NodeCount: metadata.NodeCount, Revision: metadata.Revision,
-				StructureChanged: oldHasNodes != (metadata.NodeCount > 0), UsedProxy: usedProxy,
-				Persisted: true, RuntimeSyncState: RuntimeSyncNotRunning, RuntimeSyncPending: metadata.RuntimeSyncPending},
-			&Error{Code: "subscription.history_write_failed", Message: "订阅历史写入失败", Data: map[string]any{
-				"persisted": true, "cause": err.Error(),
-			}}
-	}
-	clearProgress(options.ProgressDir, options.GroupID)
-	return Result{
-		GroupID: options.GroupID, NodeCount: metadata.NodeCount, Revision: metadata.Revision,
-		StructureChanged: oldHasNodes != (metadata.NodeCount > 0), UsedProxy: usedProxy,
-		Persisted: true, RuntimeSyncState: RuntimeSyncNotRunning, RuntimeSyncPending: metadata.RuntimeSyncPending,
-	}, nil
+	})
 }
 
-func commitNotModified(ctx context.Context, options UpdateOptions, groupDir, metaPath string, initial catalog.Metadata, response fetch.Response, usedProxy bool) (Result, error) {
+func acquireCommitSnapshot(ctx context.Context, options UpdateOptions, metaPath string, initial catalog.Metadata) (catalog.Metadata, func(), error) {
 	releaseRoot, err := catalog.AcquireRoot(ctx, options.Root)
 	if err != nil {
 		clearProgress(options.ProgressDir, options.GroupID)
-		return Result{}, &Error{Code: "subscription.busy", Message: "订阅或 Catalog 正在被其他进程使用", Data: err.Error()}
+		return catalog.Metadata{}, nil, &Error{Code: "subscription.busy", Message: "订阅或 Catalog 正在被其他进程使用", Data: err.Error()}
+	}
+	if err := catalog.RecoverLocked(options.Root); err != nil {
+		releaseRoot()
+		clearProgress(options.ProgressDir, options.GroupID)
+		return catalog.Metadata{}, nil, &Error{Code: "subscription.recovery_failed", Message: "恢复未完成订阅事务失败", Data: err.Error()}
+	}
+	current, err := catalog.LoadMetadataLocked(metaPath, options.GroupID)
+	if err != nil {
+		releaseRoot()
+		clearProgress(options.ProgressDir, options.GroupID)
+		return catalog.Metadata{}, nil, &Error{Code: "subscription.metadata_read_failed", Message: "读取订阅元数据失败", Data: err.Error()}
+	}
+	if !sameUpdateSnapshot(current, initial) {
+		releaseRoot()
+		clearProgress(options.ProgressDir, options.GroupID)
+		return catalog.Metadata{}, nil, updateConflict(options.GroupID, initial, current)
+	}
+	return current, releaseRoot, nil
+}
+
+func finishWithHistory(options UpdateOptions, groupDir string, result Result, entry map[string]any) (Result, error) {
+	defer clearProgress(options.ProgressDir, options.GroupID)
+	if err := appendHistoryChecked(groupDir, entry); err != nil {
+		return result, &Error{
+			Code: "subscription.history_write_failed", Message: "订阅历史写入失败",
+			Data: map[string]any{"persisted": true, "cause": err.Error()},
+		}
+	}
+	return result, nil
+}
+
+func commitNotModified(ctx context.Context, options UpdateOptions, groupDir, metaPath string, initial catalog.Metadata, response fetch.Response, usedProxy bool) (Result, error) {
+	current, releaseRoot, err := acquireCommitSnapshot(ctx, options, metaPath, initial)
+	if err != nil {
+		return Result{}, err
 	}
 	rootHeld := true
 	defer func() {
@@ -516,19 +523,6 @@ func commitNotModified(ctx context.Context, options UpdateOptions, groupDir, met
 			releaseRoot()
 		}
 	}()
-	if err := catalog.RecoverLocked(options.Root); err != nil {
-		clearProgress(options.ProgressDir, options.GroupID)
-		return Result{}, &Error{Code: "subscription.recovery_failed", Message: "恢复未完成订阅事务失败", Data: err.Error()}
-	}
-	current, err := catalog.LoadMetadataLocked(metaPath, options.GroupID)
-	if err != nil {
-		clearProgress(options.ProgressDir, options.GroupID)
-		return Result{}, &Error{Code: "subscription.metadata_read_failed", Message: "读取订阅元数据失败", Data: err.Error()}
-	}
-	if !sameUpdateSnapshot(current, initial) {
-		clearProgress(options.ProgressDir, options.GroupID)
-		return Result{}, updateConflict(options.GroupID, initial, current)
-	}
 	metadata := applyResponseMetadata(current, response.Metadata)
 	if response.Metadata.ETag != "" {
 		metadata.ETag = response.Metadata.ETag
@@ -553,24 +547,14 @@ func commitNotModified(ctx context.Context, options UpdateOptions, groupDir, met
 	}
 	releaseRoot()
 	rootHeld = false
-	if err := appendHistoryChecked(groupDir, map[string]any{
-		"at": formatTime(options.Now), "ok": true, "code": "subscription.not_modified",
-		"node_count": metadata.NodeCount, "revision": metadata.Revision,
-	}); err != nil {
-		clearProgress(options.ProgressDir, options.GroupID)
-		return Result{GroupID: options.GroupID, NodeCount: metadata.NodeCount, Revision: metadata.Revision,
-				NotModified: true, UsedProxy: usedProxy, Persisted: true,
-				RuntimeSyncState: RuntimeSyncNotRunning, RuntimeSyncPending: metadata.RuntimeSyncPending},
-			&Error{Code: "subscription.history_write_failed", Message: "订阅历史写入失败", Data: map[string]any{
-				"persisted": true, "cause": err.Error(),
-			}}
-	}
-	clearProgress(options.ProgressDir, options.GroupID)
-	return Result{
+	return finishWithHistory(options, groupDir, Result{
 		GroupID: options.GroupID, NodeCount: metadata.NodeCount, Revision: metadata.Revision,
 		NotModified: true, UsedProxy: usedProxy, Persisted: true,
 		RuntimeSyncState: RuntimeSyncNotRunning, RuntimeSyncPending: metadata.RuntimeSyncPending,
-	}, nil
+	}, map[string]any{
+		"at": formatTime(options.Now), "ok": true, "code": "subscription.not_modified",
+		"node_count": metadata.NodeCount, "revision": metadata.Revision,
+	})
 }
 
 func fetchSubscription(ctx context.Context, metadata catalog.Metadata, options UpdateOptions) (fetch.Response, bool, error) {
