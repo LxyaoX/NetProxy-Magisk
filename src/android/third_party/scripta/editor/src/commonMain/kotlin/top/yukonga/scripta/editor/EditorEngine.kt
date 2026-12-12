@@ -563,8 +563,15 @@ class EditorEngine(initialText: String = "") {
                 return
             }
         }
-        insert("$ch$close")
-        setCursor(TextPosition(selStart.line, selStart.column - 1)) // 光标回到配对中间
+        val target = (composing ?: selection).normalized()
+        val selBefore = selectionSnapshot()
+        val (edit, newCaret) = replaceCollecting(target, "$ch$close")
+        composing = null
+        desiredColumn = null
+        collapseCaret(TextPosition(newCaret.line, (newCaret.column - 1).coerceAtLeast(0))) // 光标回到配对中间
+        history.record(edit, selBefore, selectionSnapshot(), EditKind.Insert)
+        syncHistory()
+        maybeNotify()
     }
 
     fun backspace() {
@@ -630,8 +637,8 @@ class EditorEngine(initialText: String = "") {
     fun deleteSurroundingText(before: Int, after: Int) {
         val (selS, selE) = selectionOffsets()
         val total = buffer.totalLength()
-        val delStart = (selS - before.coerceAtLeast(0)).coerceAtLeast(0)
-        val delEnd = (selE + after.coerceAtLeast(0)).coerceAtMost(total)
+        val delStart = (selS.toLong() - before.coerceAtLeast(0).toLong()).coerceAtLeast(0L).toInt()
+        val delEnd = (selE.toLong() + after.coerceAtLeast(0).toLong()).coerceAtMost(total.toLong()).toInt()
         val selBefore = selectionSnapshot()
         // 先删尾段（不影响其前的 offset），再删头段。piece-tree 即时一致，无需失效索引。
         val (tailEdit, _) = replaceCollecting(TextRange(buffer.positionAt(selE), buffer.positionAt(delEnd)), "")
@@ -650,20 +657,24 @@ class EditorEngine(initialText: String = "") {
     }
 
     fun deleteSurroundingTextInCodePoints(before: Int, after: Int) {
-        val beforeChars = charsForCodePoints(textBeforeCursorString(before * 2 + 2), before, fromEnd = true)
-        val afterChars = charsForCodePoints(textAfterCursorString(after * 2 + 2), after, fromEnd = false)
+        val total = buffer.totalLength().toLong()
+        val beforeWindow = (before.coerceAtLeast(0).toLong() * 2L + 2L).coerceAtMost(total).toInt()
+        val afterWindow = (after.coerceAtLeast(0).toLong() * 2L + 2L).coerceAtMost(total).toInt()
+        val beforeChars = charsForCodePoints(textBeforeCursorString(beforeWindow), before, fromEnd = true)
+        val afterChars = charsForCodePoints(textAfterCursorString(afterWindow), after, fromEnd = false)
         deleteSurroundingText(beforeChars, afterChars)
     }
 
     private fun textBeforeCursorString(n: Int): String {
         val off = buffer.offsetAt(selStart)
-        val start = (off - n).coerceAtLeast(0)
+        val start = (off.toLong() - n.coerceAtLeast(0).toLong()).coerceAtLeast(0L).toInt()
         return buffer.textInRange(TextRange(buffer.positionAt(start), selStart))
     }
 
     private fun textAfterCursorString(n: Int): String {
         val off = buffer.offsetAt(selEnd)
-        val end = (off + n).coerceAtMost(buffer.totalLength())
+        val total = buffer.totalLength()
+        val end = (off.toLong() + n.coerceAtLeast(0).toLong()).coerceAtMost(total.toLong()).toInt()
         return buffer.textInRange(TextRange(selEnd, buffer.positionAt(end)))
     }
 
@@ -703,7 +714,7 @@ class EditorEngine(initialText: String = "") {
         val goal = desiredColumn ?: from.column
         val targetLine = (from.line + dir).coerceIn(0, buffer.lineCount - 1)
         val targetCol = goal.coerceAtMost(buffer.lineLength(targetLine))
-        val to = TextPosition(targetLine, targetCol)
+        val to = snapToCodePoint(TextPosition(targetLine, targetCol))
         if (extend) extendSelectionTo(to) else setCursor(to)
         desiredColumn = goal // setCursor/extendSelectionTo 已清空，这里恢复目标列供连续上下移动
     }
@@ -741,7 +752,7 @@ class EditorEngine(initialText: String = "") {
         val goal = desiredColumn ?: from.column
         val targetLine = (from.line + dir * lines).coerceIn(0, buffer.lineCount - 1)
         val targetCol = goal.coerceAtMost(buffer.lineLength(targetLine))
-        val to = TextPosition(targetLine, targetCol)
+        val to = snapToCodePoint(TextPosition(targetLine, targetCol))
         if (extend) extendSelectionTo(to) else setCursor(to)
         desiredColumn = goal // setCursor/extendSelectionTo 已清空，这里恢复目标列供连续翻页
     }
@@ -820,10 +831,20 @@ class EditorEngine(initialText: String = "") {
 
     private fun cursorAfterInsert(insertStart: TextPosition, newCursorPosition: Int, insertedEnd: TextPosition): TextPosition {
         if (newCursorPosition == 1) return insertedEnd
-        val startOff = buffer.offsetAt(insertStart)
-        val endOff = buffer.offsetAt(insertedEnd)
-        val raw = if (newCursorPosition > 0) endOff + (newCursorPosition - 1) else startOff + newCursorPosition
-        return buffer.positionAt(raw.coerceIn(0, buffer.totalLength()))
+        val startOff = buffer.offsetAt(insertStart).toLong()
+        val endOff = buffer.offsetAt(insertedEnd).toLong()
+        val raw = if (newCursorPosition > 0) endOff + (newCursorPosition.toLong() - 1L) else startOff + newCursorPosition.toLong()
+        return snapToCodePoint(buffer.positionAt(raw.coerceIn(0L, buffer.totalLength().toLong()).toInt()))
+    }
+
+    private fun snapToCodePoint(pos: TextPosition): TextPosition {
+        val line = buffer.lineText(pos.line)
+        val col = pos.column
+        return if (col in 1 until line.length && line[col].isLowSurrogate() && line[col - 1].isHighSurrogate()) {
+            TextPosition(pos.line, col - 1)
+        } else {
+            pos
+        }
     }
 
     internal fun previousCodePointPosition(pos: TextPosition): TextPosition? {

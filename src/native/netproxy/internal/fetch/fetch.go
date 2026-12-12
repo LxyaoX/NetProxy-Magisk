@@ -556,16 +556,28 @@ func decodeDispositionFileName(disposition string) string {
 		return ""
 	}
 	if !utf8.ValidString(name) {
-		// latin-1 误读的还原：每个 rune 实际是一个原始字节
+		// 原始 ISO-8859-1 字节逐字节映射为 Unicode 码点
+		var converted strings.Builder
+		converted.Grow(len(name) * 2)
+		for index := 0; index < len(name); index++ {
+			converted.WriteRune(rune(name[index]))
+		}
+		name = converted.String()
+	} else {
+		// UTF-8 字节被误按 Latin-1 解码的还原：每个 rune 实际是一个原始字节
+		hasHighLatin1 := false
 		raw := make([]byte, 0, len(name))
 		for _, r := range name {
 			if r > 0xFF {
 				raw = nil
 				break
 			}
+			if r >= 0x80 {
+				hasHighLatin1 = true
+			}
 			raw = append(raw, byte(r))
 		}
-		if len(raw) > 0 && utf8.Valid(raw) {
+		if hasHighLatin1 && len(raw) > 0 && utf8.Valid(raw) {
 			name = string(raw)
 		}
 	}

@@ -104,7 +104,9 @@ func (s *Server) exportDiagnostics(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Disposition", `attachment; filename="NetProxy_Diagnostics.tar.gz"`)
 	w.Header().Set("Content-Type", "application/gzip")
-	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(time.Minute))
+	controller := http.NewResponseController(w)
+	_ = controller.SetWriteDeadline(time.Now().Add(time.Minute))
+	defer func() { _ = controller.SetWriteDeadline(time.Time{}) }()
 	http.ServeFile(w, r, file.Name())
 }
 

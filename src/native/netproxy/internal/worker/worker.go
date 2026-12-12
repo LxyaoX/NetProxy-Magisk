@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/catalog"
+	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/processlock"
 	moduleconfig "github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/config"
 	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/logfile"
 	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/paths"
@@ -646,6 +647,13 @@ func acquirePID(path string) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
+	guardCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	guard, err := processlock.Acquire(guardCtx, path+".acquire.lock")
+	if err != nil {
+		return fmt.Errorf("获取 Worker 启动锁失败: %w", err)
+	}
+	defer func() { _ = guard.Release() }()
 	// 先在临时目录写入 pid，再原子重命名为 lock 目录，消除 Mkdir 与 WriteFile 之间的 TOCTOU 窗口。
 	staging, err := os.MkdirTemp(dir, ".worker-lock-")
 	if err != nil {

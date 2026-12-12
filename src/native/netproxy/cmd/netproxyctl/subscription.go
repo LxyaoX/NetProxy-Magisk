@@ -155,7 +155,7 @@ func (c *cli) subscription(ctx context.Context, args []string) error {
 			return err
 		}
 		if len(summary.Failed) > 0 {
-			return fmt.Errorf("部分订阅更新失败")
+			return &resultError{Code: "subscription.update_partial_failed", Message: "部分订阅更新失败", Data: summary}
 		}
 		writeJSON(os.Stdout, result{Schema: 1, OK: true, Code: "subscription.updated_all", Message: "全部订阅更新完成", Data: summary})
 		return nil

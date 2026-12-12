@@ -306,7 +306,11 @@ func writeResult(w http.ResponseWriter, status int, response contract.Result) {
 		status = http.StatusInternalServerError
 		content = []byte(`{"schema":1,"ok":false,"code":"api.encode_failed","message":"管理接口响应编码失败"}`)
 	}
-	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(15 * time.Second))
+	controller := http.NewResponseController(w)
+	_ = controller.SetWriteDeadline(time.Now().Add(15 * time.Second))
+	if status < 400 {
+		defer func() { _ = controller.SetWriteDeadline(time.Time{}) }()
+	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
 	_, _ = w.Write(append(content, '\n'))

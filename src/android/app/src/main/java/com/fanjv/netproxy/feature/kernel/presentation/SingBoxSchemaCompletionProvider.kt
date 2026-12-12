@@ -870,10 +870,10 @@ private class SchemaNavigator(
 private fun valueType(value: JsonElement): String = when (value) {
     is JsonObject -> "object"
     is JsonArray -> "array"
+    JsonNull -> "null"
     is JsonPrimitive -> when {
         value.isString -> "string"
         value.booleanOrNull != null -> "boolean"
-        value.contentOrNull == "null" -> "null"
         else -> "number"
     }
 }

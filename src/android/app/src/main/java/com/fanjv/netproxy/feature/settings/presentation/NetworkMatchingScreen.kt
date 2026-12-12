@@ -127,12 +127,14 @@ internal fun NetworkMatchingScreen(
         }
     }
     editor?.let { editing ->
-        WiFiNameDialog(
-            show = showEditor, original = editing.original, current = wifi.ssids, enabled = enabled,
-            loadCandidates = viewModel::savedWifiNetworks,
-            onDismiss = { showEditor = false }, onDismissFinished = { editor = null },
-            onSave = { viewModel.setWifiSsids(it); showEditor = false },
-        )
+        key(editing) {
+            WiFiNameDialog(
+                show = showEditor, original = editing.original, current = wifi.ssids, enabled = enabled,
+                loadCandidates = viewModel::savedWifiNetworks,
+                onDismiss = { showEditor = false }, onDismissFinished = { editor = null },
+                onSave = { viewModel.setWifiSsids(it); showEditor = false },
+            )
+        }
     }
 }
 

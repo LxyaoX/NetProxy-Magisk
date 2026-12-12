@@ -2,6 +2,7 @@ package top.yukonga.scripta.editor.input
 
 import android.text.InputType
 import android.text.TextUtils
+import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.BaseInputConnection
@@ -122,7 +123,7 @@ internal class EditorInputConnection(
 
                 else -> {
                     val ch = event.unicodeChar
-                    if (ch != 0) {
+                    if (ch != 0 && (ch and KeyCharacterMap.COMBINING_ACCENT) == 0 && Character.isValidCodePoint(ch) && !Character.isISOControl(ch)) {
                         engine.typeCharacter(String(Character.toChars(ch))); return true // 键入原语：带自动配对
                     }
                 }
@@ -140,7 +141,7 @@ private data class EditorTextInputElement(val engine: EditorEngine) :
     ModifierNodeElement<EditorTextInputNode>() {
     override fun create(): EditorTextInputNode = EditorTextInputNode(engine)
     override fun update(node: EditorTextInputNode) {
-        node.engine = engine
+        node.updateEngine(engine)
     }
 
     override fun InspectorInfo.inspectableProperties() {
@@ -154,6 +155,15 @@ private class EditorTextInputNode(var engine: EditorEngine) :
     private var focusedJob: Job? = null
     private var focused = false
 
+    fun updateEngine(newEngine: EditorEngine) {
+        if (engine === newEngine) return
+        engine = newEngine
+        if (focused) {
+            focusedJob?.cancel()
+            focusedJob = coroutineScope.launch { runSession() }
+        }
+    }
+
     override fun onFocusEvent(focusState: FocusState) {
         if (focusState.isFocused == focused) return
         focused = focusState.isFocused
@@ -162,18 +172,19 @@ private class EditorTextInputNode(var engine: EditorEngine) :
     }
 
     private suspend fun runSession() {
+        val boundEngine = engine
         establishTextInputSession {
             val v = view
             val imm = v.context.getSystemService(InputMethodManager::class.java)
-            engine.imeListener = object : EditorEngine.ImeListener {
+            boundEngine.imeListener = object : EditorEngine.ImeListener {
                 override fun onSelectionChanged(selStart: Int, selEnd: Int, composingStart: Int, composingEnd: Int) {
                     imm?.updateSelection(v, selStart, selEnd, composingStart, composingEnd)
                 }
             }
-            engine.requestShowKeyboard = { imm?.showSoftInput(v, 0) }
+            boundEngine.requestShowKeyboard = { imm?.showSoftInput(v, 0) }
             // 换文档时重启输入连接：预编辑进行中被 setText 单方清掉时，仅靠 updateSelection(composing=-1)
             // 不足以让所有输入法丢弃旧组合状态，残留候选可能提交进新文档的 (0,0)。
-            engine.onDocumentReplaced = { imm?.restartInput(v) }
+            boundEngine.onDocumentReplaced = { imm?.restartInput(v) }
             val request = PlatformTextInputMethodRequest { outAttrs ->
                 // NO_SUGGESTIONS：代码/YAML 不要候选条与拼写波浪线，避免输入法把 fooBar、i++ 等联想改坏。
                 outAttrs.inputType =
@@ -182,17 +193,17 @@ private class EditorTextInputNode(var engine: EditorEngine) :
                 outAttrs.imeOptions =
                     EditorInfo.IME_ACTION_NONE or EditorInfo.IME_FLAG_NO_FULLSCREEN or
                             EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
-                val (s, e) = engine.selectionOffsets()
+                val (s, e) = boundEngine.selectionOffsets()
                 outAttrs.initialSelStart = s
                 outAttrs.initialSelEnd = e
-                EditorInputConnection(v, engine)
+                EditorInputConnection(v, boundEngine)
             }
             try {
                 startInputMethod(request)
             } finally {
-                engine.imeListener = null
-                engine.requestShowKeyboard = null
-                engine.onDocumentReplaced = null
+                boundEngine.imeListener = null
+                boundEngine.requestShowKeyboard = null
+                boundEngine.onDocumentReplaced = null
             }
         }
     }

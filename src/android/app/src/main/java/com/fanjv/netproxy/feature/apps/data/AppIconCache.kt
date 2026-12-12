@@ -15,6 +15,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -48,16 +49,20 @@ object AppIconCache {
             gen to pending
         }
         if (missing.isEmpty()) return@coroutineScope
-        var updated = false
+        val updated = AtomicBoolean(false)
         try {
             val slots = Semaphore(4)
-            updated = missing.map { key ->
+            missing.map { key ->
                 async {
                     try {
                         slots.withPermit {
-                            try { decodeAndCache(key, repository.icon(key), expectedGeneration) }
+                            try {
+                                if (decodeAndCache(key, repository.icon(key), expectedGeneration)) {
+                                    updated.set(true)
+                                }
+                            }
                             catch (error: CancellationException) { throw error }
-                            catch (_: Exception) { false }
+                            catch (_: Exception) { }
                         }
                     } finally {
                         synchronized(cacheLock) {
@@ -65,13 +70,13 @@ object AppIconCache {
                         }
                     }
                 }
-            }.awaitAll().any { it }
+            }.awaitAll()
         } finally {
             synchronized(cacheLock) {
                 for (key in missing) {
                     if (inFlight[key] == expectedGeneration) inFlight.remove(key)
                 }
-                if (updated && generation == expectedGeneration) {
+                if (updated.get() && generation == expectedGeneration) {
                     revision++
                 }
             }

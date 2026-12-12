@@ -99,12 +99,28 @@ func clearConflictingPolicyCache(root map[string]jsontext.Value, dir, group, mem
 // 模块升级会整体替换内置规则，缓存里的摘要随之失效；留着记录会让内核在启动
 // 阶段同步重下规则集，出站被拦时连接失败，内核在就绪前退出。
 func resetRuleSetCache(root map[string]jsontext.Value, dir string) error {
-	db, _, err := cacheDB(root, dir)
+	db, cacheID, err := cacheDB(root, dir)
 	if err != nil || db == nil {
 		return err
 	}
 	defer db.Close()
 	return db.Update(func(tx *bbolt.Tx) error {
+		if cacheID != "" {
+			rootBucket := tx.Bucket(append([]byte{0}, cacheID...))
+			if rootBucket == nil {
+				return nil
+			}
+			if rootBucket.Bucket([]byte(ruleSetCacheBucket)) != nil {
+				if err := rootBucket.DeleteBucket([]byte(ruleSetCacheBucket)); err != nil {
+					return err
+				}
+			}
+			namespace := rootBucket.Bucket([]byte(cacheNamespaceBucket))
+			if namespace == nil || namespace.Bucket([]byte(ruleSetCacheBucket)) == nil {
+				return nil
+			}
+			return namespace.DeleteBucket([]byte(ruleSetCacheBucket))
+		}
 		if tx.Bucket([]byte(ruleSetCacheBucket)) != nil {
 			if err := tx.DeleteBucket([]byte(ruleSetCacheBucket)); err != nil {
 				return err

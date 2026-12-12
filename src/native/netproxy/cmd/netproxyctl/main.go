@@ -172,6 +172,9 @@ func parseCommandArgs(args []string) ([]string, time.Duration, error) {
 	for index := 0; index < len(args); index++ {
 		argument := args[index]
 		switch {
+		case argument == "--":
+			cleaned = append(cleaned, args[index:]...)
+			return cleaned, timeout, nil
 		case argument == "--json":
 			// 所有机器输出固定为 schema=1 JSON，--json 仅作为显式契约标记。
 		case argument == "--timeout":

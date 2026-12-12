@@ -68,10 +68,13 @@ internal class ModuleAccessViewModel(
     }
 
     suspend fun reconnect(address: String) {
-        // 只中止在途探测；确认成功后探测循环直接采用新状态并结束。
+        watchJob?.cancel()
+        watchJob = null
         probeJob?.cancelAndJoin()
-        environment.reconnect(address)
-        _state.value = ModuleAvailability(ModuleConnectionState.READY)
+        probeMutex.withLock {
+            environment.reconnect(address)
+            _state.value = ModuleAvailability(ModuleConnectionState.READY)
+        }
     }
 
     fun refresh() {

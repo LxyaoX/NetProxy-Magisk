@@ -39,6 +39,11 @@ func ApplyMode(ctx context.Context, options Options, mode string) (result servic
 	if !slices.Contains(modes.Available, mode) {
 		return result, &service.Error{Code: "mode.invalid", Message: "配置中不存在出站模式: " + mode, Data: modes}
 	}
+	if mode == "Direct" {
+		if err := validateDirectRouting(options); err != nil {
+			return result, err
+		}
+	}
 	result = service.ModeState{Mode: mode, Available: modes.Available}
 	if mode != modes.Mode {
 		content, err = replaceDefaultMode(content, mode)

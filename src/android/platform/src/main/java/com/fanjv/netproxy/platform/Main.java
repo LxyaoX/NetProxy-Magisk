@@ -131,8 +131,16 @@ public final class Main {
     }
 
     private static Context createUserContext(Context context, int userId) throws Exception {
-        return (Context) Context.class.getMethod("createContextAsUser", UserHandle.class, int.class)
-            .invoke(context, UserHandle.getUserHandleForUid(userId * UID_PER_USER), 0);
+        UserHandle userHandle = UserHandle.getUserHandleForUid(userId * UID_PER_USER);
+        if (Build.VERSION.SDK_INT >= 30) {
+            return (Context) Context.class.getMethod("createContextAsUser", UserHandle.class, int.class)
+                .invoke(context, userHandle, 0);
+        }
+        if (userId == 0) {
+            return context;
+        }
+        return (Context) Context.class.getMethod("createPackageContextAsUser", String.class, int.class, UserHandle.class)
+            .invoke(context, "android", 0, userHandle);
     }
 
     private static void pruneIconCache(File cache, Set<String> retained) {

@@ -467,7 +467,7 @@ func Update(ctx context.Context, options UpdateOptions) (Result, error) {
 	return finishWithHistory(options, groupDir, Result{
 		GroupID: options.GroupID, NodeCount: metadata.NodeCount, Revision: metadata.Revision,
 		StructureChanged: oldHasNodes != (metadata.NodeCount > 0), UsedProxy: usedProxy,
-		Persisted: true, RuntimeSyncState: RuntimeSyncNotRunning, RuntimeSyncPending: metadata.RuntimeSyncPending,
+		Persisted: true, RuntimeSyncState: metadata.RuntimeSyncState, RuntimeSyncPending: metadata.RuntimeSyncPending,
 	}, map[string]any{
 		"at": formatTime(options.Now), "ok": true, "code": "subscription.updated",
 		"node_count": metadata.NodeCount, "revision": metadata.Revision,
@@ -550,7 +550,7 @@ func commitNotModified(ctx context.Context, options UpdateOptions, groupDir, met
 	return finishWithHistory(options, groupDir, Result{
 		GroupID: options.GroupID, NodeCount: metadata.NodeCount, Revision: metadata.Revision,
 		NotModified: true, UsedProxy: usedProxy, Persisted: true,
-		RuntimeSyncState: RuntimeSyncNotRunning, RuntimeSyncPending: metadata.RuntimeSyncPending,
+		RuntimeSyncState: metadata.RuntimeSyncState, RuntimeSyncPending: metadata.RuntimeSyncPending,
 	}, map[string]any{
 		"at": formatTime(options.Now), "ok": true, "code": "subscription.not_modified",
 		"node_count": metadata.NodeCount, "revision": metadata.Revision,
@@ -636,7 +636,10 @@ func updateFailure(ctx context.Context, options UpdateOptions, metadata catalog.
 
 func updateFailureLocked(options UpdateOptions, metadata catalog.Metadata, groupDir string, started time.Time, response fetch.Response, code, message string, cause error) (Result, error) {
 	now := options.Now
-	metadata = applyResponseMetadata(metadata, response.Metadata)
+	if response.Metadata.StatusCode > 0 {
+		metadata.LastStatusCode = response.Metadata.StatusCode
+	}
+	metadata.LastDiagnostics = response.Metadata.Diagnostics
 	metadata.LastAttemptAt = formatTime(now)
 	if !metadata.RuntimeSyncPending || !isRuntimeSyncError(metadata.LastError) {
 		metadata.LastError = message

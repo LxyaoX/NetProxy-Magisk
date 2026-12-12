@@ -180,18 +180,19 @@ internal class LocalHttpTransport internal constructor(
                             var size = 0L
                             while (!call.isCanceled() && !source.exhausted()) {
                                 val line = source.readUtf8LineStrict(RESPONSE_LIMIT - size)
+                                if (line.isEmpty()) {
+                                    if (data.isNotEmpty()) {
+                                        require(name in EVENT_NAMES)
+                                        if (trySendBlocking(ModuleEvent(name, data.toString())).isFailure) return
+                                    }
+                                    name = ""
+                                    data.setLength(0)
+                                    size = 0
+                                    continue
+                                }
                                 size += utf8ByteLength(line) + 1
                                 require(size <= RESPONSE_LIMIT)
                                 when {
-                                    line.isEmpty() -> {
-                                        if (data.isNotEmpty()) {
-                                            require(name in EVENT_NAMES)
-                                            if (trySendBlocking(ModuleEvent(name, data.toString())).isFailure) return
-                                        }
-                                        name = ""
-                                        data.setLength(0)
-                                        size = 0
-                                    }
                                     line.startsWith("event:") -> name = line.substringAfter(':').trim()
                                     line.startsWith("data:") -> {
                                         if (data.isNotEmpty()) data.append('\n')

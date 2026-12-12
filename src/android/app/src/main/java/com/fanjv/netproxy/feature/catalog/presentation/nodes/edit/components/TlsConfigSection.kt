@@ -109,7 +109,7 @@ internal fun TlsConfigSection(
                     .padding(horizontal = 12.dp)
                     .padding(bottom = 12.dp)
             ) {
-                val fingerprints = listOf("chrome", "firefox", "safari", "randomised", "none")
+                val fingerprints = listOf("chrome", "firefox", "safari", "randomized", "none")
                 OverlayDropdownPreference(
                     title = utlsFingerprintLabel,
                     items = fingerprints,

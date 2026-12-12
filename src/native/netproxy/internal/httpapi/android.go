@@ -61,7 +61,9 @@ func (s *Server) readAndroidIcon(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "image/png")
 	w.Header().Set("Cache-Control", "private, max-age=604800, immutable")
 	w.Header().Set("ETag", `"`+key+`"`)
-	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(15 * time.Second))
+	controller := http.NewResponseController(w)
+	_ = controller.SetWriteDeadline(time.Now().Add(15 * time.Second))
+	defer func() { _ = controller.SetWriteDeadline(time.Time{}) }()
 	http.ServeContent(w, r, key+".png", info.ModTime(), file)
 }
 

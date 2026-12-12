@@ -67,5 +67,11 @@ func Rename(tempPath, targetPath string) error {
 		}
 		return os.Rename(tempPath, targetPath)
 	}
+	if runtime.GOOS != "windows" {
+		if dir, err := os.Open(filepath.Dir(targetPath)); err == nil {
+			_ = dir.Sync()
+			_ = dir.Close()
+		}
+	}
 	return nil
 }

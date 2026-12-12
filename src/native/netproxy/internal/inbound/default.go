@@ -2,11 +2,16 @@ package inbound
 
 import (
 	"bytes"
+	"context"
 	_ "embed"
 	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"time"
+
+	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/atomicfile"
+	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/processlock"
 )
 
 // defaultContent 与安装包内的 config/inbound/inbound.json 保持逐字节一致；
@@ -32,38 +37,22 @@ func EnsureInitialized(path string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	// 每次重建使用独立临时文件并落盘后改名，避免并发初始化互相截断同一路径。
-	file, err := os.CreateTemp(filepath.Dir(path), ".inbound-init-*")
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	lock, err := processlock.Acquire(ctx, path+".init.lock")
 	if err != nil {
 		return err
 	}
-	temporary := file.Name()
-	cleanup := true
-	defer func() {
-		if cleanup {
-			_ = os.Remove(temporary)
-		}
-	}()
-	if err := file.Chmod(0o600); err != nil {
-		_ = file.Close()
+	defer func() { _ = lock.Release() }()
+	// 持锁后再次确认，避免并发写入有效配置后被出厂默认覆盖。
+	content, err = os.ReadFile(path)
+	switch {
+	case err == nil && !uninitialized(content):
+		return nil
+	case err != nil && !errors.Is(err, fs.ErrNotExist):
 		return err
 	}
-	if _, err := file.Write(defaultContent); err != nil {
-		_ = file.Close()
-		return err
-	}
-	if err := file.Sync(); err != nil {
-		_ = file.Close()
-		return err
-	}
-	if err := file.Close(); err != nil {
-		return err
-	}
-	if err := os.Rename(temporary, path); err != nil {
-		return err
-	}
-	cleanup = false
-	return nil
+	return atomicfile.Write(path, defaultContent, ".inbound-init-*", 0o600)
 }
 
 // 空白与 JSON null 都不携带任何配置，按未初始化处理。

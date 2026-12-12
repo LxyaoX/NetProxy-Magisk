@@ -62,7 +62,11 @@ func RunProcess(ctx context.Context, options Options, logger *log.Logger) error 
 		}
 	}()
 	serverDone := make(chan error, 1)
-	go func() { serverDone <- options.RunServer(processContext, serverWake) }()
+	go func() {
+		serverErr := options.RunServer(processContext, serverWake)
+		cancel()
+		serverDone <- serverErr
+	}()
 	err := Run(processContext, options, taskWake, logger)
 	cancel()
 	serverErr := <-serverDone
