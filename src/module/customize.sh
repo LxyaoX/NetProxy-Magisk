@@ -237,6 +237,41 @@ set_permissions() {
   done
 }
 
+# 参数: $1 压缩文件路径，$2 输出文件路径。
+# 返回: 0=解压成功，1=缺少 xz 工具或解压失败。
+decompress_xz() {
+  local src="$1" dst="$2" bb
+  if command -v xz >/dev/null 2>&1; then
+    xz -dc "$src" > "$dst" && return 0
+  elif command -v unxz >/dev/null 2>&1; then
+    unxz -c "$src" > "$dst" && return 0
+  elif command -v busybox >/dev/null 2>&1 && busybox xz --help >/dev/null 2>&1; then
+    busybox xz -dc "$src" > "$dst" && return 0
+  else
+    for bb in /data/adb/magisk/busybox /data/adb/ksu/bin/busybox /data/adb/ap/bin/busybox; do
+      if [ -x "$bb" ] && "$bb" xz --help >/dev/null 2>&1; then
+        "$bb" xz -dc "$src" > "$dst" && return 0
+      fi
+    done
+    print_error "当前环境缺少 xz 解压工具，无法解压二进制组件"
+  fi
+  rm -f "$dst"
+  return 1
+}
+
+# 参数: 无。
+# 返回: 0=所有预压二进制已还原或无需还原，1=解压失败。
+unpack_compressed_binaries() {
+  local entry
+  for entry in bin/sing-box bin/netproxyctl; do
+    [ -f "$MODPATH/${entry}.xz" ] || continue
+    rm -f "$MODPATH/$entry"
+    decompress_xz "$MODPATH/${entry}.xz" "$MODPATH/$entry" || return 1
+    [ -s "$MODPATH/$entry" ] || { rm -f "$MODPATH/$entry"; return 1; }
+    rm -f "$MODPATH/${entry}.xz"
+  done
+}
+
 # 参数: 无。
 # 返回: 0=包结构有效，1=缺少当前模块所需文件。
 validate_stage() {
@@ -620,6 +655,7 @@ choose_install_mode || exit 1
 print_title "准备安装"
 print_step "解压与校验安装包..."
 unzip -o "$ZIPFILE" -x 'META-INF/*' -d "$MODPATH" >/dev/null 2>&1 \
+  && unpack_compressed_binaries \
   && [ -s "$MODPATH/NetProxy.apk" ] && validate_stage && set_permissions \
   || { print_error "安装包或权限检查失败"; exit 1; }
 backup_package_configs || { print_error "安装包配置备份失败"; exit 1; }

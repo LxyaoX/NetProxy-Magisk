@@ -37,7 +37,8 @@ assert_contains "$ROOT/src/module/module.prop" 'author=Fanju&Lxyao'
 assert_contains "$ROOT/src/module/module.prop" 'releases/download/nightly/update.json'
 assert_contains "$ANDROID_ACTION" 'sh .github/scripts/build-metadata.sh'
 assert_contains "$BUILD_ACTION" 'sh .github/scripts/package-module.sh'
-assert_contains "$ROOT/.github/scripts/package-module.sh" '7z a -tzip -mm=Deflate -mx=9'
+assert_contains "$ROOT/.github/scripts/package-module.sh" '7z a -tzip -mm=Deflate -mx=9 -mfb=258 -mpass=15'
+assert_contains "$ROOT/.github/scripts/package-module.sh" 'xz -6 -T0 -c'
 assert_contains "$ROOT/.github/scripts/package-module.sh" 'unzip -tq "$module"'
 assert_contains "$BUILD_ACTION" 'sh tests/ci_verify.sh'
 assert_contains "$BUILD_ACTION" 'install -m 0755 "$NETPROXY_CI_BUILD_DIR/netproxyctl-android" src/module/bin/netproxyctl'
@@ -96,6 +97,10 @@ find "$ROOT/src/module/webroot" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' |
         ;;
     esac
   done
+if find "$ROOT/src/module/webroot/sing-box-dashboard" -name 'noto-color-emoji*' | grep -q .; then
+  printf '%s\n' 'sing-box Dashboard 不应包含冗余的 noto-color-emoji 字体' >&2
+  exit 1
+fi
 [ -d "$ROOT/src/module/webroot/sing-box-dashboard" ] || {
   printf '%s\n' '模块 Web 根目录缺少 sing-box Dashboard' >&2
   exit 1
@@ -214,28 +219,34 @@ for dex in missing empty; do
   cmp "$TEMP/before.zip" "$TEMP/output/module.zip"
 done
 printf '%s\n' 'anonymous dex packaging fixture' > "$TEMP/module/bin/android-platform.dex"
-7z l -slt "$TEMP/before.zip" bin/netproxyctl > "$TEMP/before.core"
+7z l -slt "$TEMP/before.zip" bin/netproxyctl.xz > "$TEMP/before.core"
 sh "$ROOT/.github/scripts/complete-module.sh" "$TEMP/output/module.zip" "$TEMP/module/NetProxy.apk" "$TEMP/module/bin/android-platform.dex" >> "$TEMP/package.log"
 7z l -slt "$TEMP/output/module.zip" | tr '\\' '/' > "$TEMP/module.list"
 assert_contains "$TEMP/module.list" 'Path = module.prop'
 [ "$(grep -c '^Path = module.prop$' "$TEMP/module.list")" -eq 1 ]
 7z l -slt "$TEMP/output/module.zip" module.prop > "$TEMP/prop.list"
 assert_contains "$TEMP/prop.list" 'Method = Store'
+assert_contains "$TEMP/module.list" 'Path = bin/netproxyctl.xz'
+assert_not_contains "$TEMP/module.list" '^Path = bin/netproxyctl$'
 assert_contains "$TEMP/module.list" 'Path = config/inbound/inbound.json'
 assert_not_contains "$TEMP/module.list" 'Path = config/ebpf/ebpf.conf'
 assert_contains "$TEMP/module.list" 'Path = runtime/.gitkeep'
 assert_contains "$TEMP/module.list" 'Path = NetProxy.apk'
 [ "$(find "$TEMP/output" -type f | wc -l)" -eq 1 ]
-7z l -slt "$TEMP/output/module.zip" bin/netproxyctl > "$TEMP/core.list"
-grep -Eiq '^Method = deflate$' "$TEMP/core.list" || {
-  printf '%s\n' '模块核心未使用标准 Deflate 压缩' >&2
+7z l -slt "$TEMP/output/module.zip" bin/netproxyctl.xz > "$TEMP/core.list"
+assert_contains "$TEMP/core.list" 'Method = Store'
+7z l -slt "$TEMP/output/module.zip" config/inbound/inbound.json > "$TEMP/config.list"
+grep -Eiq '^Method = deflate$' "$TEMP/config.list" || {
+  printf '%s\n' '模块普通文件未使用标准 Deflate 压缩' >&2
   exit 1
 }
 unzip -tq "$TEMP/output/module.zip"
 grep -E '^(Packed Size|CRC|Method) = ' "$TEMP/before.core" > "$TEMP/before.compression"
 grep -E '^(Packed Size|CRC|Method) = ' "$TEMP/core.list" > "$TEMP/after.compression"
 cmp "$TEMP/before.compression" "$TEMP/after.compression"
-for file in module.prop bin/netproxyctl config/singbox/config.json config/inbound/inbound.json NetProxy.apk bin/android-platform.dex; do
+7z x -so "$TEMP/output/module.zip" bin/netproxyctl.xz | xz -dc > "$TEMP/extracted.core"
+cmp "$TEMP/module/bin/netproxyctl" "$TEMP/extracted.core"
+for file in module.prop config/singbox/config.json config/inbound/inbound.json NetProxy.apk bin/android-platform.dex; do
   7z x -so "$TEMP/output/module.zip" "$file" > "$TEMP/extracted"
   cmp "$TEMP/module/$file" "$TEMP/extracted"
 done

@@ -389,6 +389,24 @@ jobs:
                 rm -rf "$dest"
                 mkdir -p "$dest"
                 cp -r "$srcdir"/. "$dest"/
+                python3 - "$dest" << 'PYEOF'
+import pathlib, re, sys
+dest = pathlib.Path(sys.argv[1])
+for font in dest.glob("assets/noto-color-emoji*.woff2"):
+    font.unlink()
+for css_file in dest.glob("assets/*.css"):
+    text = css_file.read_text(encoding="utf-8")
+    cleaned = re.sub(r'@font-face\{[^}]*noto-color-emoji[^}]*\}', '', text)
+    if cleaned != text:
+        css_file.write_text(cleaned, encoding="utf-8")
+sw_file = dest / "sw.js"
+if sw_file.exists():
+    text = sw_file.read_text(encoding="utf-8")
+    cleaned = re.sub(r'\{url:"assets/noto-color-emoji[^}]*\},?', '', text)
+    cleaned = re.sub(r',\]', ']', cleaned)
+    if cleaned != text:
+        sw_file.write_text(cleaned, encoding="utf-8")
+PYEOF
 
                 tmpjson="$(mktemp)"
                 jq --arg commit "$latest" --arg sourceCommit "$latest_source" \
