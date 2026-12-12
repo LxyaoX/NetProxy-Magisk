@@ -72,7 +72,7 @@ eBPF 的 `local.dns_mode` 与 `shared.dns_mode` 分别控制两条数据路径�
 
 本机默认 `respect_policy`，共享默认 `hijack`；也可选 `hijack` 优先拦截或 `off` 不拦截。
 
-sing-box 侧 DNS 服务器、域名解析策略和 DNS 路由位于 `config/singbox/config.json` 的 `dns` 分区。默认 DNS A/AAAA 查询使用真实的 `dns-proxy` 服务器组，不使用 FakeIP 地址池。DNS 最终出站由 DNS 配置和核心实际模式共同决定；若将兜底 DNS 设置为直连，解析请求可能不经过代理，这是可预期的配置取舍，不等同于核心故障。
+sing-box 侧 DNS 服务器、域名解析策略和 DNS 路由位于 `config/singbox/config.json` 的 `dns` 分区。默认 DNS 使用真实的 `dns-proxy` / `dns-direct` 服务器组，不使用 FakeIP 地址池；其中走代理的 `AAAA` 查询默认返回空 `NOERROR` 以避免无 IPv6 节点的连接超时，直连与国内分流则保留原生 IPv6 解析。DNS 最终出站由 DNS 配置和核心实际模式共同决定；若将兜底 DNS 设置为直连，解析请求可能不经过代理，这是可预期的配置取舍，不等同于核心故障。
 
 本地规则集可同时包含域名和 IP。默认配置使用 `evaluate` 获取代理 DNS 响应，再以 `match_response` 匹配这些规则集，不使用旧式 DNS 地址过滤。规则模式下，直连 DNS 分流前可能先产生一次代理 DNS 查询；命中 Proxy 或 Direct 出站模式时直接使用对应 DNS。
 

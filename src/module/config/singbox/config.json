@@ -104,8 +104,9 @@
       }
     ],
     "rules": [
-      { "clash_mode": "Proxy", "action": "route", "server": "dns-proxy" },
       { "clash_mode": "Direct", "action": "route", "server": "dns-direct" },
+      { "clash_mode": "Proxy", "query_type": ["AAAA"], "action": "predefined", "rcode": "NOERROR" },
+      { "clash_mode": "Proxy", "action": "route", "server": "dns-proxy" },
       { "action": "evaluate", "server": "dns-proxy" },
       {
         "match_response": true,
@@ -115,6 +116,15 @@
         ],
         "action": "route",
         "server": "dns-direct"
+      },
+      {
+        "query_type": ["AAAA"],
+        "match_response": true,
+        "rule_set": [
+          "proxy"
+        ],
+        "action": "predefined",
+        "rcode": "NOERROR"
       },
       {
         "match_response": true,
@@ -134,6 +144,15 @@
         "action": "reject"
       },
       {
+        "query_type": ["AAAA"],
+        "rule_set": [
+          "geosite/category-ai-!cn",
+          "geosite/google"
+        ],
+        "action": "predefined",
+        "rcode": "NOERROR"
+      },
+      {
         "rule_set": [
           "geosite/category-ai-!cn",
           "geosite/google"
@@ -147,6 +166,11 @@
         ],
         "action": "route",
         "server": "dns-direct"
+      },
+      {
+        "query_type": ["AAAA"],
+        "action": "predefined",
+        "rcode": "NOERROR"
       },
       {
         "rule_set": [
