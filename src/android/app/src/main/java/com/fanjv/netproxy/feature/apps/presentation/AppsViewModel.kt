@@ -48,6 +48,7 @@ internal class AppsViewModel(
     private var requestedConfig: AppProxyConfig? = null
     private val policyMutationMutex = Mutex()
     private var loaded = false
+    private var iconKeysById: Map<String, String> = emptyMap()
 
     fun load(force: Boolean = false) {
         if (_state.value.requiresPolicyReload) return
@@ -81,17 +82,19 @@ internal class AppsViewModel(
                     config.await()
                     snapshot.await()
                 }
-                val master = withContext(Dispatchers.Default) {
-                    snapshot.users.flatMap { user ->
+                val (master, iconKeys) = withContext(Dispatchers.Default) {
+                    val list = snapshot.users.flatMap { user ->
                         user.apps.map { app ->
                             currentCoroutineContext().ensureActive()
                             AppInfoModel(app.packageName, app.label, user.id.toString(), app.system, app.iconKey)
                         }
                     }
+                    list to list.associate { it.id to it.iconKey }
                 }
                 currentCoroutineContext().ensureActive()
                 if (revision != loadRevision) return@launch
                 loaded = true
+                iconKeysById = iconKeys
                 _state.update {
                     it.copy(
                         masterAppList = master,
@@ -218,8 +221,14 @@ internal class AppsViewModel(
     }
 
     suspend fun loadIcons(references: List<String>) {
-        val ids = references.toSet()
-        AppIconCache.loadMissing(_state.value.masterAppList.filter { it.id in ids }.map { it.iconKey }, packageCatalog)
+        val lookup = iconKeysById
+        val keys = if (lookup.isNotEmpty()) {
+            references.mapNotNull(lookup::get)
+        } else {
+            val ids = references.toSet()
+            _state.value.masterAppList.filter { it.id in ids }.map { it.iconKey }
+        }
+        AppIconCache.loadMissing(keys, packageCatalog)
     }
 
     private fun activeItems(config: AppProxyConfig): Set<String> =

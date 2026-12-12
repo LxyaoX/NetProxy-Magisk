@@ -21,6 +21,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -184,10 +187,13 @@ internal class RoutingRulesViewModel(
         mutableState.update { it.copy(isLoading = true, draft = null, deleting = null, inputError = null) }
         viewModelScope.launch {
             try {
-                val files = LocalRuleSet.entries.associateWith { target ->
-                    readFile(target, current.files.getValue(target))
+                val (files, policyTargets) = coroutineScope {
+                    val fileDeferred = LocalRuleSet.entries.map { target ->
+                        async { target to readFile(target, current.files.getValue(target)) }
+                    }
+                    val policyDeferred = async { readPolicyTargets() }
+                    fileDeferred.awaitAll().toMap() to policyDeferred.await()
                 }
-                val policyTargets = readPolicyTargets()
                 mutableState.update { it.copy(files = files, policyTargets = policyTargets) }
             } finally {
                 mutableState.update { it.copy(isLoading = false) }

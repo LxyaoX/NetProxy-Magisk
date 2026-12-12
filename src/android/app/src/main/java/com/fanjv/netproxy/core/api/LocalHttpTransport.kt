@@ -274,10 +274,16 @@ internal class LocalHttpTransport internal constructor(
 
     private fun pinned(fingerprint: String): OkHttpClient {
         pinnedClient?.takeIf { it.first == fingerprint }?.let { return it.second }
-        return synchronized(this) {
+        var replaced: OkHttpClient? = null
+        val active = synchronized(this) {
             pinnedClient?.takeIf { it.first == fingerprint }?.second
-                ?: client(fingerprint).also { pinnedClient = fingerprint to it }
+                ?: client(fingerprint).also {
+                    replaced = pinnedClient?.second
+                    pinnedClient = fingerprint to it
+                }
         }
+        replaced?.connectionPool?.evictAll()
+        return active
     }
 
     private fun client(fingerprint: String?): OkHttpClient {

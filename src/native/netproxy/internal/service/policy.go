@@ -138,6 +138,26 @@ func ReadConfiguredPolicyGroups(ctx context.Context, options Options) (PolicySna
 			}
 		}
 	}
+	nativeProviderSet := make(map[string]struct{}, len(nativeProviders))
+	for _, tag := range nativeProviders {
+		nativeProviderSet[tag] = struct{}{}
+	}
+	providerNodeProtocols := make(map[string]map[string]string, len(providersByName))
+	for providerTag, entry := range providersByName {
+		if entry == nil {
+			continue
+		}
+		if _, isNative := nativeProviderSet[providerTag]; isNative {
+			continue
+		}
+		nodeMap := make(map[string]string, len(entry.Nodes))
+		for _, node := range entry.Nodes {
+			if _, exists := nodeMap[node.Tag]; !exists {
+				nodeMap[node.Tag] = node.Protocol
+			}
+		}
+		providerNodeProtocols[providerTag] = nodeMap
+	}
 	for index, item := range identities {
 		switch item.Type {
 		case "selector", "urltest", "loadbalance":
@@ -162,12 +182,9 @@ func ReadConfiguredPolicyGroups(ctx context.Context, options Options) (PolicySna
 		for _, member := range config.Outbounds {
 			protocol, name := types[member], ""
 			if providerTag, nodeTag, qualified := strings.Cut(member, "/"); qualified && protocol == "" {
-				if entry := providersByName[providerTag]; entry != nil && !slices.Contains(nativeProviders, providerTag) {
-					for _, node := range entry.Nodes {
-						if node.Tag == nodeTag {
-							protocol, name = node.Protocol, node.Tag
-							break
-						}
+				if nodeMap := providerNodeProtocols[providerTag]; nodeMap != nil {
+					if nodeProtocol, ok := nodeMap[nodeTag]; ok {
+						protocol, name = nodeProtocol, nodeTag
 					}
 				}
 			}

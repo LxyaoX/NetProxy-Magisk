@@ -43,6 +43,9 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
@@ -303,13 +306,17 @@ internal fun InfoRow(title: String, content: String, compactContent: String? = n
  */
 @Composable
 private fun uptimeSummary(readyAt: Long): String {
+    val lifecycleOwner = LocalLifecycleOwner.current
     val seconds by produceState(
         initialValue = ((System.currentTimeMillis() / 1_000) - readyAt).coerceAtLeast(0),
         key1 = readyAt,
+        key2 = lifecycleOwner,
     ) {
-        while (true) {
-            value = ((System.currentTimeMillis() / 1_000) - readyAt).coerceAtLeast(0)
-            delay(1_000)
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                value = ((System.currentTimeMillis() / 1_000) - readyAt).coerceAtLeast(0)
+                delay(1_000)
+            }
         }
     }
     return stringResource(R.string.dashboard_service_up, formatUptime(seconds))

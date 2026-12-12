@@ -4,6 +4,8 @@ import com.fanjv.netproxy.core.api.ModuleApiClient
 import com.fanjv.netproxy.core.api.ModuleApiException
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -34,7 +36,7 @@ internal class ServiceRepository(
                 systemCpuTicks = traffic.systemCpuTicks,
                 cpuCount = traffic.cpuCount)
         }
-    } }
+    } }.flowOn(Dispatchers.Default)
 
     suspend fun action(action: String) {
         require(action in setOf("start", "stop", "restart", "reload"))

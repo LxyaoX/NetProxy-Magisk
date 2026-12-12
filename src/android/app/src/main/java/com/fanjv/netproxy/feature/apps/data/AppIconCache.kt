@@ -48,15 +48,16 @@ object AppIconCache {
             gen to pending
         }
         if (missing.isEmpty()) return@coroutineScope
+        var updated = false
         try {
             val slots = Semaphore(4)
-            missing.map { key ->
+            updated = missing.map { key ->
                 async {
                     try {
                         slots.withPermit {
-                            try { putIcon(key, repository.icon(key), expectedGeneration) }
+                            try { decodeAndCache(key, repository.icon(key), expectedGeneration) }
                             catch (error: CancellationException) { throw error }
-                            catch (_: Exception) { }
+                            catch (_: Exception) { false }
                         }
                     } finally {
                         synchronized(cacheLock) {
@@ -64,25 +65,37 @@ object AppIconCache {
                         }
                     }
                 }
-            }.awaitAll()
+            }.awaitAll().any { it }
         } finally {
             synchronized(cacheLock) {
                 for (key in missing) {
                     if (inFlight[key] == expectedGeneration) inFlight.remove(key)
                 }
+                if (updated && generation == expectedGeneration) {
+                    revision++
+                }
             }
         }
     }
 
-    suspend fun putIcon(key: String, bytes: ByteArray, expectedGeneration: Long) = withContext(Dispatchers.Default) {
-        val image = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() ?: return@withContext
-        currentCoroutineContext().ensureActive()
-        synchronized(cacheLock) {
-            if (generation != expectedGeneration) return@synchronized
-            lruCache.put(key, image)
-            revision++
+    suspend fun putIcon(key: String, bytes: ByteArray, expectedGeneration: Long) {
+        if (decodeAndCache(key, bytes, expectedGeneration)) {
+            synchronized(cacheLock) {
+                if (generation == expectedGeneration) revision++
+            }
         }
     }
+
+    private suspend fun decodeAndCache(key: String, bytes: ByteArray, expectedGeneration: Long): Boolean =
+        withContext(Dispatchers.Default) {
+            val image = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() ?: return@withContext false
+            currentCoroutineContext().ensureActive()
+            synchronized(cacheLock) {
+                if (generation != expectedGeneration) return@synchronized false
+                lruCache.put(key, image)
+                true
+            }
+        }
 
     fun trimMemory(level: Int) {
         if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) clear()

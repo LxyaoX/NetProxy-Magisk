@@ -39,6 +39,7 @@ func readActiveNetworkInterface(ctx context.Context) (string, error) {
 		return "", networkUnavailable("读取 Android 路由规则失败: %v", err)
 	}
 	sort.SliceStable(rules, func(i, j int) bool { return rules[i].Priority < rules[j].Priority })
+	seenTables := make(map[int]struct{})
 	for _, rule := range rules {
 		if ctx.Err() != nil {
 			return "", ctx.Err()
@@ -46,6 +47,10 @@ func readActiveNetworkInterface(ctx context.Context) (string, error) {
 		if rule.Mask != 0xFFFF || rule.Mark != 0 || rule.Table <= 0 {
 			continue
 		}
+		if _, seen := seenTables[rule.Table]; seen {
+			continue
+		}
+		seenTables[rule.Table] = struct{}{}
 		routes, err := handle.RouteListFiltered(
 			netlink.FAMILY_ALL,
 			&netlink.Route{Table: rule.Table},

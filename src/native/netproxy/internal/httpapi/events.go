@@ -144,6 +144,7 @@ func (s *Server) streamEvents(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Accel-Buffering", "no")
 	w.Header().Set("Connection", "keep-alive")
 	controller := http.NewResponseController(w)
+	_ = controller.SetReadDeadline(time.Time{})
 	_ = controller.SetWriteDeadline(time.Now().Add(10 * time.Second))
 	if _, err := fmt.Fprint(w, ": connected\n\n"); err != nil {
 		return

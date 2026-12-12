@@ -303,6 +303,9 @@ func parsePort(value string) (uint16, error) {
 }
 
 func decodeSubscription(content string) (string, bool) {
+	if strings.Contains(content, "://") {
+		return content, false
+	}
 	compact := strings.Map(func(r rune) rune {
 		if r == '\r' || r == '\n' || r == ' ' || r == '\t' {
 			return -1

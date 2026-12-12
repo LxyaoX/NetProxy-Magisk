@@ -13,6 +13,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -115,9 +117,11 @@ internal class SettingsViewModel(
         })
     }
 
-    private suspend fun readSettings(): SettingsUiState {
-        val wifi = repository.readWifi()
-        val autoStart = repository.readAutoStart()
+    private suspend fun readSettings(): SettingsUiState = coroutineScope {
+        val wifiDeferred = async { repository.readWifi() }
+        val autoStartDeferred = async { repository.readAutoStart() }
+        val wifi = wifiDeferred.await()
+        val autoStart = autoStartDeferred.await()
         currentCoroutineContext().ensureActive()
         wifiSnapshot = wifi
         autoStartSnapshot = autoStart
@@ -126,6 +130,6 @@ internal class SettingsViewModel(
             autoStartEnabled = autoStart.enabled,
             wifi = wifi.wifi
         )
-        return settings
+        settings
     }
 }

@@ -40,6 +40,7 @@ import com.fanjv.netproxy.feature.apps.presentation.AppInfoModel
 import com.fanjv.netproxy.feature.routing.model.RuleField
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.glass.GlassTextField
@@ -85,7 +86,7 @@ internal fun RoutingAppPicker(
     LaunchedEffect(listState, lifecycle, icons) {
         snapshotFlow {
             listState.layoutInfo.visibleItemsInfo.mapNotNull { (it.key as? String)?.let(icons::get) } to AppIconCache.generation
-        }.flowWithLifecycle(lifecycle, Lifecycle.State.RESUMED)
+        }.distinctUntilChanged().flowWithLifecycle(lifecycle, Lifecycle.State.RESUMED)
             .collectLatest { (keys, _) -> viewModel.loadAppIcons(keys) }
     }
 

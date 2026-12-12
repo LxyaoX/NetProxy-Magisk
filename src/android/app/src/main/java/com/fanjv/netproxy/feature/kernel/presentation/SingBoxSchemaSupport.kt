@@ -11,6 +11,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.coroutines.CancellationException
+import java.util.concurrent.ConcurrentHashMap
 
 /** sing-box Schema 与编辑器共用的 JSON 解析器。 */
 internal val singBoxSchemaJson = Json { ignoreUnknownKeys = true }
@@ -73,6 +74,9 @@ internal data class JsonSourcePosition(
 internal class SingBoxSchemaReferenceResolver(
     private val root: JsonObject,
 ) {
+    private class ResolvedRef(val schema: JsonObject?)
+    private val cache = ConcurrentHashMap<String, ResolvedRef>()
+
     fun referencedSchema(
         schema: JsonObject,
         visitedRefs: Set<String>,
@@ -80,16 +84,19 @@ internal class SingBoxSchemaReferenceResolver(
         val ref = schema["\$ref"]?.jsonPrimitive?.contentOrNull ?: return null
         if (ref in visitedRefs || !ref.startsWith("#/")) return null
 
-        var target: JsonElement = root
-        ref.removePrefix("#/").split('/').forEach { rawSegment ->
-            val segment = rawSegment.replace("~1", "/").replace("~0", "~")
-            target = when (val current = target) {
-                is JsonObject -> current[segment]
-                is JsonArray -> segment.toIntOrNull()?.let(current::getOrNull)
-                else -> null
-            } ?: return null
-        }
-        return ref to (target as? JsonObject ?: return null)
+        val resolved = cache.computeIfAbsent(ref) { key ->
+            var target: JsonElement = root
+            for (rawSegment in key.removePrefix("#/").split('/')) {
+                val segment = rawSegment.replace("~1", "/").replace("~0", "~")
+                target = when (val current = target) {
+                    is JsonObject -> current[segment]
+                    is JsonArray -> segment.toIntOrNull()?.let(current::getOrNull)
+                    else -> null
+                } ?: return@computeIfAbsent ResolvedRef(null)
+            }
+            ResolvedRef(target as? JsonObject)
+        }.schema ?: return null
+        return ref to resolved
     }
 }
 
@@ -192,15 +199,21 @@ private class JsonSourceIndexer(
         val start = index
         require(consumeIf('"')) { "字符串应以引号开始" }
         var escaped = false
+        var hasEscape = false
         while (index < text.length) {
             val current = advance()
             if (!escaped && current == '"') {
                 if (!decode) return ""
+                if (!hasEscape) return text.subSequence(start + 1, index - 1).toString()
                 val literal = text.subSequence(start, index).toString()
                 return singBoxSchemaJson.parseToJsonElement(literal).jsonPrimitive.content
             }
-            escaped = !escaped && current == '\\'
-            if (current != '\\') escaped = false
+            if (!escaped && current == '\\') {
+                escaped = true
+                hasEscape = true
+            } else {
+                escaped = false
+            }
         }
         throw IllegalArgumentException("字符串未闭合")
     }

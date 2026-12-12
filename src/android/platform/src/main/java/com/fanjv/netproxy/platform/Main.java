@@ -3,6 +3,7 @@ package com.fanjv.netproxy.platform;
 import android.content.ContentProviderClient;
 import android.content.ContentResolver;
 import android.content.Context;
+import android.content.res.Configuration;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
@@ -40,6 +41,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.regex.Pattern;
 
 public final class Main {
     public static final String MANAGER_PACKAGE = "com.fanjv.netproxy";
@@ -48,6 +50,8 @@ public final class Main {
     private static final String AUTHORITY = MANAGER_PACKAGE + ".connection";
     private static final int INPUT_LIMIT = 64 * 1024;
     private static final int ICON_SIZE = 128;
+    private static final Pattern ICON_FILE_PATTERN = Pattern.compile("[a-f0-9]{64}\\.png");
+    private static final Pattern ICON_TEMP_PATTERN = Pattern.compile("[a-f0-9]{64}\\.png\\..+\\.tmp");
 
     public static void main(String[] args) {
         JSONObject response = new JSONObject();
@@ -82,7 +86,8 @@ public final class Main {
             // 系统异常可能包含输入资料，禁止将堆栈或异常文本写到输出。
         }
         System.out.println(response.toString());
-        if (!success) System.exit(1);
+        System.out.flush();
+        System.exit(success ? 0 : 1);
     }
 
     private static String readInput() throws Exception {
@@ -134,7 +139,7 @@ public final class Main {
         File[] files = cache.listFiles();
         if (files != null) for (File file : files) {
             String name = file.getName();
-            if ((name.matches("[a-f0-9]{64}\\.png") && !retained.contains(name)) || name.matches("[a-f0-9]{64}\\.png\\..+\\.tmp")) file.delete();
+            if ((ICON_FILE_PATTERN.matcher(name).matches() && !retained.contains(name)) || ICON_TEMP_PATTERN.matcher(name).matches()) file.delete();
         }
         return new JSONObject().put("users", result);
     }
@@ -148,7 +153,11 @@ public final class Main {
                 return first.packageName.compareTo(second.packageName);
             }
         });
-        String resources = context.getResources().getConfiguration().toString();
+        Configuration configuration = context.getResources().getConfiguration();
+        String locales = Build.VERSION.SDK_INT >= 24
+            ? configuration.getLocales().toLanguageTags()
+            : String.valueOf(configuration.locale);
+        String resources = configuration.densityDpi + ":" + locales;
         JSONArray result = new JSONArray();
         List<Future<JSONObject>> entries = new ArrayList<>();
         for (PackageInfo installed : applications) {
@@ -201,7 +210,6 @@ public final class Main {
             try (FileOutputStream output = new FileOutputStream(temporary)) {
                 Os.fchmod(output.getFD(), 0600);
                 if (!image.compress(Bitmap.CompressFormat.PNG, 100, output)) throw new IllegalStateException();
-                output.getFD().sync();
             }
             Os.rename(temporary.getPath(), target.getPath());
         } finally {

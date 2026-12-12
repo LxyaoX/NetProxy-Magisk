@@ -4,6 +4,7 @@ import android.content.Context
 import com.fanjv.netproxy.BuildConfig
 import com.fanjv.netproxy.core.api.ModuleApiClient
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -50,7 +51,7 @@ internal class LogRepository(
         try {
             return withContext(Dispatchers.IO) { createReportFile().also { target = it } }
         } catch (error: Throwable) {
-            target?.delete()
+            withContext(Dispatchers.IO + NonCancellable) { target?.delete() }
             throw error
         }
     }

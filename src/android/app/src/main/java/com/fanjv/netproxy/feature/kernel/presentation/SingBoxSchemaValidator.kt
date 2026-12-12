@@ -15,6 +15,7 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import java.math.BigDecimal
+import java.util.concurrent.ConcurrentHashMap
 
 data class SingBoxSchemaIssue(
     val message: String,
@@ -41,6 +42,9 @@ class SingBoxSchemaValidator internal constructor(
     private val schema: SingBoxEditorSchema,
     private val text: SchemaText,
 ) {
+    private class CompiledPattern(val regex: Regex?)
+    private val patternCache = ConcurrentHashMap<String, CompiledPattern>()
+
     suspend fun validate(rawJson: String): SingBoxSchemaValidationResult =
         withContext(Dispatchers.Default) {
             ensureActive()
@@ -224,9 +228,10 @@ private class SingBoxSchemaEngine(
     ) {
         if (jsonType(value) != "string") return
         schema["pattern"]?.jsonPrimitive?.contentOrNull?.let { pattern ->
-            val matches =
-                runCatching { Regex(pattern).containsMatchIn(value.jsonPrimitive.content) }
-                    .getOrDefault(true)
+            val compiled = patternCache.computeIfAbsent(pattern) {
+                CompiledPattern(runCatching { Regex(it) }.getOrNull())
+            }.regex
+            val matches = compiled?.containsMatchIn(value.jsonPrimitive.content) ?: true
             if (!matches) issues += issue(path, R.string.schema_string_pattern)
         }
     }

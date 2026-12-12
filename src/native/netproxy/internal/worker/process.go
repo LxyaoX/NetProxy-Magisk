@@ -116,7 +116,17 @@ func Start(ctx context.Context, options Options, executable string) (Status, err
 	pid := command.Process.Pid
 	if err := waitForWorkerPID(ctx, options.PIDFile, pid, workerStartTimeout); err != nil {
 		_ = terminateProcess(pid)
-		_ = command.Process.Release()
+		waitDone := make(chan struct{})
+		go func() {
+			_ = command.Wait()
+			close(waitDone)
+		}()
+		select {
+		case <-waitDone:
+		case <-time.After(500 * time.Millisecond):
+			_ = command.Process.Kill()
+			<-waitDone
+		}
 		return Status{}, err
 	}
 	_ = command.Process.Release()

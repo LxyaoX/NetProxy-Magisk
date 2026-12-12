@@ -288,10 +288,23 @@ validate_stage() {
 # 参数: 无。
 # 返回: 0=已停服或没有安装，1=停止失败。
 #######################################
+is_live_core_running() {
+  local pid
+  if pidof -s "$LIVE_DIR/bin/sing-box" >/dev/null 2>&1; then
+    return 0
+  fi
+  for pid in $(pidof sing-box 2>/dev/null || true); do
+    if [ -r "/proc/$pid/cmdline" ]       && tr '\0' '\n' < "/proc/$pid/cmdline" 2>/dev/null | grep -Fq -- "$LIVE_DIR/bin/sing-box"; then
+      return 0
+    fi
+  done
+  return 1
+}
+
 stop_proxy_if_running() {
   has_existing_user_data || return 0
   [ -x "$LIVE_DIR/bin/netproxyctl" ] || return 1
-  if pidof -s "$LIVE_DIR/bin/sing-box" >/dev/null 2>&1; then
+  if is_live_core_running; then
     PROXY_WAS_RUNNING=true
   fi
   # Worker 可能独立运行；即使核心已停止，也必须确认调度进程已退出。

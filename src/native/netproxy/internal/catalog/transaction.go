@@ -177,7 +177,12 @@ func moveExisting(groupDir, txDir, name string) error {
 	if !info.Mode().IsRegular() {
 		return fmt.Errorf("Catalog 事务目标不是文件: %s", source)
 	}
-	if err := os.Rename(source, filepath.Join(txDir, name+".bak")); err != nil {
+	// 复制备份而非移走原文件，避免 install 之前 live 文件出现短暂 ENOENT 窗口。
+	content, err := os.ReadFile(source)
+	if err != nil {
+		return err
+	}
+	if err := writeSynced(filepath.Join(txDir, name+".bak"), content, 0o600); err != nil {
 		return err
 	}
 	transactionRenameHook("move-" + name)

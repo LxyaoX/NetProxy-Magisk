@@ -3,13 +3,15 @@ package com.fanjv.netproxy.feature.catalog.data
 import com.fanjv.netproxy.core.api.ModuleApiClient
 import com.fanjv.netproxy.feature.catalog.model.*
 import kotlinx.serialization.json.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 
 internal class SubscriptionRepository(private val client: ModuleApiClient) {
     suspend fun list(): List<CatalogGroupSummary> = client.read("/subscriptions")
     fun observe() = client.observe(setOf("subscriptions")).map { result -> result.mapCatching { events ->
         events.getValue("subscriptions").decode<List<CatalogGroupSummary>>()
-    } }
+    } }.flowOn(Dispatchers.Default)
     private fun subscriptionPath(id: String, suffix: String = ""): String {
         require(id.isNotEmpty() && !id.contains('/') && id != "." && id != "..")
         return "/subscriptions/$id$suffix"

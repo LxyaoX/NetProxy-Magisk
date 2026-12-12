@@ -2,6 +2,7 @@ package logfile
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -67,7 +68,9 @@ func resolveLocalLocation() *time.Location {
 		}
 	}
 	if runtime.GOOS == "android" {
-		if output, err := exec.Command("/system/bin/getprop", "persist.sys.timezone").Output(); err == nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		if output, err := exec.CommandContext(ctx, "/system/bin/getprop", "persist.sys.timezone").Output(); err == nil {
 			timezone := strings.TrimSpace(string(output))
 			if timezone != "" {
 				if location, err := time.LoadLocation(timezone); err == nil {
@@ -186,9 +189,11 @@ func openFile(path string, flags int) (*os.File, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := file.Chmod(0o600); err != nil {
-		_ = file.Close()
-		return nil, err
+	if info, statErr := file.Stat(); statErr != nil || info.Mode().Perm() != 0o600 {
+		if err := file.Chmod(0o600); err != nil {
+			_ = file.Close()
+			return nil, err
+		}
 	}
 	return file, nil
 }

@@ -56,12 +56,43 @@ stop_worker_processes() {
 # 返回: 始终返回 0。
 #######################################
 stop_residual_core() {
-  local proc_dir pid
-  for proc_dir in /proc/[0-9]*; do
-    [ -d "$proc_dir" ] || continue
-    pid="${proc_dir#/proc/}"
+  local pids="" pid proc_dir waited remaining alive
+  if command -v pidof > /dev/null 2>&1; then
+    for pid in $(pidof sing-box 2> /dev/null || true); do
+      if matches_proc_cmdline "$pid" "$MODDIR/bin/sing-box"; then
+        pids="$pids $pid"
+      fi
+    done
+  else
+    for proc_dir in /proc/[0-9]*; do
+      [ -r "$proc_dir/cmdline" ] || continue
+      pid="${proc_dir#/proc/}"
+      if matches_proc_cmdline "$pid" "$MODDIR/bin/sing-box"; then
+        pids="$pids $pid"
+      fi
+    done
+  fi
+  [ -n "$pids" ] || return 0
+  for pid in $pids; do
+    kill -TERM "$pid" 2> /dev/null || true
+  done
+  waited=0
+  remaining="$pids"
+  while [ "$waited" -lt 3 ] && [ -n "$remaining" ]; do
+    alive=""
+    for pid in $remaining; do
+      if matches_proc_cmdline "$pid" "$MODDIR/bin/sing-box"; then
+        alive="$alive $pid"
+      fi
+    done
+    remaining="$alive"
+    [ -n "$remaining" ] || return 0
+    sleep 1
+    waited=$((waited + 1))
+  done
+  for pid in $remaining; do
     if matches_proc_cmdline "$pid" "$MODDIR/bin/sing-box"; then
-      kill -TERM "$pid" 2> /dev/null || true
+      kill -KILL "$pid" 2> /dev/null || true
     fi
   done
 }
