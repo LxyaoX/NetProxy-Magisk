@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"fmt"
+	"os"
 	"os/exec"
 	"slices"
 	"strconv"
@@ -139,7 +140,11 @@ func resolvePackageUIDs(refs []PackageRef, list func(uint32) (map[string]uint32,
 }
 
 func listPackageUIDs(ctx context.Context, userID uint32) (map[string]uint32, error) {
-	command := exec.CommandContext(ctx, "/system/bin/cmd", "package", "list", "packages", "--user", strconv.FormatUint(uint64(userID), 10), "-U")
+	cmdPath := "cmd"
+	if _, err := os.Stat("/system/bin/cmd"); err == nil {
+		cmdPath = "/system/bin/cmd"
+	}
+	command := exec.CommandContext(ctx, cmdPath, "package", "list", "packages", "--user", strconv.FormatUint(uint64(userID), 10), "-U")
 	var stderr strings.Builder
 	command.Stderr = &stderr
 	output, err := command.Output()
