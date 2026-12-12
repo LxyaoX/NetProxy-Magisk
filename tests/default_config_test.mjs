@@ -61,7 +61,24 @@ test('默认配置只提供 Proxy 和 Auto 策略组，并保留模式与 DNS �
     }
   }
   matchLocalResponses(expected.dns.rules)
-  expected.dns.rules.splice(2, 0, { action: 'evaluate', server: 'dns-proxy' })
+  const directDnsIndex = expected.dns.rules.findIndex(rule => rule.clash_mode === 'Direct')
+  expected.dns.rules.unshift(...expected.dns.rules.splice(directDnsIndex, 1))
+  const insertBeforeDnsRule = (predicate, rule) => {
+    const index = expected.dns.rules.findIndex(predicate)
+    assert.ok(index >= 0)
+    expected.dns.rules.splice(index, 0, rule)
+  }
+  insertBeforeDnsRule(rule => rule.clash_mode === 'Proxy', { clash_mode: 'Proxy', query_type: ['AAAA'], action: 'predefined', rcode: 'NOERROR' })
+  expected.dns.rules.splice(3, 0, { action: 'evaluate', server: 'dns-proxy' })
+  insertBeforeDnsRule(rule => list(rule.rule_set).includes('proxy') && rule.action === 'route', {
+    query_type: ['AAAA'], match_response: true, rule_set: ['proxy'], action: 'predefined', rcode: 'NOERROR',
+  })
+  insertBeforeDnsRule(rule => list(rule.rule_set).includes('geosite/category-ai-!cn') && rule.action === 'route', {
+    query_type: ['AAAA'], rule_set: ['geosite/category-ai-!cn', 'geosite/google'], action: 'predefined', rcode: 'NOERROR',
+  })
+  insertBeforeDnsRule(rule => list(rule.rule_set).includes('geosite/geolocation-!cn') && rule.action === 'route', {
+    query_type: ['AAAA'], action: 'predefined', rcode: 'NOERROR',
+  })
   expected.route.rules.push({ clash_mode: 'Rule', action: 'route', outbound: expected.route.final })
   const directIndex = expected.route.rules.findIndex(rule => rule.clash_mode === 'Direct')
   expected.route.rules.unshift(...expected.route.rules.splice(directIndex, 1))
