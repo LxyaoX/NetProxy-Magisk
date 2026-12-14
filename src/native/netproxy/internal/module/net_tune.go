@@ -15,8 +15,8 @@ const (
 
 	// 8 MiB 上限可避免 Hysteria2 / TUIC / QUIC 在高带宽下因 UDP Socket 缓冲溢出丢包，
 	// 同时为高 BDP（高带宽高延迟）TCP 代理连接释放足够的自动调优窗口。
-	minSocketBufferMax     int64 = 8 << 20
-	minSocketBufferDefault int64 = 1 << 20
+	// 不修改 rmem_default / wmem_default，避免放大 Android 整机非 TCP Socket 的默认内存占用。
+	minSocketBufferMax int64 = 8 << 20
 )
 
 var (
@@ -26,7 +26,7 @@ var (
 )
 
 // ensureKernelNetworkTuning 在 Android root 环境下尽力启用设备内核自带的
-// CAKE/fq 队列调度、BBR(v3) 拥塞控制、TCP/UDP 缓冲区与长连接保持参数，不失败、不降级已有更优配置。
+// CAKE/fq 队列调度、BBR(v3) 拥塞控制、TCP/UDP 缓冲区上限与路径探测参数，不失败、不降级已有更优配置。
 func ensureKernelNetworkTuning() []string {
 	if runtime.GOOS != "android" || os.Geteuid() != 0 {
 		return nil
@@ -47,13 +47,19 @@ func tuneKernelNetwork(sysRoot string) []string {
 	if qdisc := selectPreferredQdisc(sysRoot, qdiscOrder); qdisc != "" {
 		applied = append(applied, "qdisc="+qdisc)
 	}
+
+	bbrActive := false
 	if targetCC != "" {
-		if current, _ := readSysctl(sysRoot, "net/ipv4/tcp_congestion_control"); current != targetCC {
-			if writeSysctl(sysRoot, "net/ipv4/tcp_congestion_control", targetCC) {
-				if actual, ok := readSysctl(sysRoot, "net/ipv4/tcp_congestion_control"); ok && actual == targetCC {
-					applied = append(applied, "cc="+targetCC)
-				}
+		currentCC, _ := readSysctl(sysRoot, "net/ipv4/tcp_congestion_control")
+		if currentCC == targetCC {
+			bbrActive = true
+		} else if writeSysctl(sysRoot, "net/ipv4/tcp_congestion_control", targetCC) {
+			if actual, ok := readSysctl(sysRoot, "net/ipv4/tcp_congestion_control"); ok && actual == targetCC {
+				applied = append(applied, "cc="+targetCC)
+				bbrActive = true
 			}
+		} else if slices.Contains(preferredCongestionControls, currentCC) {
+			bbrActive = true
 		}
 	}
 
@@ -64,8 +70,6 @@ func tuneKernelNetwork(sysRoot string) []string {
 	}{
 		{label: "rmem_max", rel: "net/core/rmem_max", floor: minSocketBufferMax},
 		{label: "wmem_max", rel: "net/core/wmem_max", floor: minSocketBufferMax},
-		{label: "rmem_default", rel: "net/core/rmem_default", floor: minSocketBufferDefault},
-		{label: "wmem_default", rel: "net/core/wmem_default", floor: minSocketBufferDefault},
 	} {
 		if raiseSysctlFloor(sysRoot, spec.rel, spec.floor) {
 			applied = append(applied, fmt.Sprintf("%s=%d", spec.label, spec.floor))
@@ -90,10 +94,12 @@ func tuneKernelNetwork(sysRoot string) []string {
 			applied = append(applied, "mtu_probing=1")
 		}
 	}
-	// 长连接代理隧道空闲片刻后不重置拥塞窗口，减少突发页面加载/视频拖动后的慢启动抖动。
-	if current, ok := readSysctl(sysRoot, "net/ipv4/tcp_slow_start_after_idle"); ok && current == "1" {
-		if writeSysctl(sysRoot, "net/ipv4/tcp_slow_start_after_idle", "0") {
-			applied = append(applied, "slow_start_after_idle=0")
+	// 仅在 BBR(v3) 生效时关闭空闲慢启动，避免无 Pacing 的 CUBIC 弱网连接在空闲后突发丢包。
+	if bbrActive {
+		if current, ok := readSysctl(sysRoot, "net/ipv4/tcp_slow_start_after_idle"); ok && current == "1" {
+			if writeSysctl(sysRoot, "net/ipv4/tcp_slow_start_after_idle", "0") {
+				applied = append(applied, "slow_start_after_idle=0")
+			}
 		}
 	}
 	return applied
@@ -157,7 +163,7 @@ func raiseSysctlTupleMax(sysRoot, rel string, floor int64) bool {
 	minVal, err1 := strconv.ParseInt(fields[0], 10, 64)
 	defVal, err2 := strconv.ParseInt(fields[1], 10, 64)
 	maxVal, err3 := strconv.ParseInt(fields[2], 10, 64)
-	if err1 != nil || err2 != nil || err3 != nil || minVal <= 0 || defVal < minVal || maxVal >= floor {
+	if err1 != nil || err2 != nil || err3 != nil || minVal <= 0 || defVal < minVal || maxVal < defVal || maxVal >= floor {
 		return false
 	}
 	updated := fmt.Sprintf("%d %d %d", minVal, defVal, floor)
