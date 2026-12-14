@@ -21,9 +21,11 @@ import (
 	"github.com/sagernet/sing/common/json/badoption"
 )
 
-// IsValidGroupID 统一拒绝事务目录和可能改变路径语义的分组 ID。
+const maxGroupIDLength = 128
+
+// IsValidGroupID 统一拒绝事务目录、超长名称和可能改变路径语义的分组 ID。
 func IsValidGroupID(value string) bool {
-	if value == "" || value == stagingDirName || strings.Contains(value, "..") {
+	if value == "" || len(value) > maxGroupIDLength || value == stagingDirName || strings.Contains(value, "..") {
 		return false
 	}
 	for index, char := range value {

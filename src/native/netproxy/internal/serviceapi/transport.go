@@ -40,6 +40,9 @@ func (c *Client) subscribe(ctx context.Context, method string, request any, cons
 }
 
 func (c *Client) readResponse(ctx context.Context, method string, payload []byte, consume func([]byte) (bool, error)) error {
+	if len(payload) > maxFrameSize {
+		return fmt.Errorf("Service API request frame is too large: %d", len(payload))
+	}
 	var requestBody bytes.Buffer
 	requestBody.WriteByte(0)
 	if err := binary.Write(&requestBody, binary.BigEndian, uint32(len(payload))); err != nil {

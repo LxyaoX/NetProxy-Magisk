@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/atomicfile"
 	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/processlock"
 )
 
@@ -65,7 +66,7 @@ func acquirePID(path string) error {
 		_ = os.RemoveAll(lock)
 		return fmt.Errorf("后台 Worker 已在运行: %d", pid)
 	}
-	if err := os.WriteFile(path, []byte(fmt.Sprintf("%d\n", os.Getpid())), 0o600); err != nil {
+	if err := atomicfile.Write(path, []byte(fmt.Sprintf("%d\n", os.Getpid())), ".worker.pid.*", 0o600); err != nil {
 		_ = os.RemoveAll(lock)
 		return err
 	}
@@ -73,6 +74,11 @@ func acquirePID(path string) error {
 }
 
 func releasePID(path string) {
+	guardCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if guard, err := processlock.Acquire(guardCtx, path+".acquire.lock"); err == nil {
+		defer func() { _ = guard.Release() }()
+	}
 	if readPID(path) == os.Getpid() && readPID(filepath.Join(path+".lock", "pid")) == os.Getpid() {
 		_ = os.Remove(path)
 		_ = os.RemoveAll(path + ".lock")

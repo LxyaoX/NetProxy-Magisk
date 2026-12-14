@@ -159,10 +159,7 @@ func (s *Server) editSubscription(ctx context.Context, r *http.Request) (contrac
 }
 
 func (s *Server) removeSubscription(ctx context.Context, r *http.Request) (contract.Result, error) {
-	if err := resourceEmptyBody(r); err != nil {
-		return contract.Result{}, err
-	}
-	if _, err := resourceQuery(r); err != nil {
+	if err := resourceEmptyRequest(r); err != nil {
 		return contract.Result{}, err
 	}
 	metadata, err := s.subscriptionMetadata(ctx, r)

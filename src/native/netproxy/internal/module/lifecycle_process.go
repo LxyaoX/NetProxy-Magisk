@@ -131,20 +131,25 @@ func validateLifecycleOptions(options Options) error {
 	if err := options.validate(); err != nil {
 		return err
 	}
-	for name, path := range map[string]string{
-		"sing-box 二进制": options.SingBoxPath,
-		"sing-box 主配置": paths.SingBoxConfig(options.SingBoxDir),
-		"Catalog":      options.CatalogRoot,
-	} {
-		info, err := os.Stat(path)
+	checks := []struct {
+		name  string
+		path  string
+		isDir bool
+	}{
+		{name: "sing-box 二进制", path: options.SingBoxPath},
+		{name: "sing-box 主配置", path: paths.SingBoxConfig(options.SingBoxDir)},
+		{name: "Catalog", path: options.CatalogRoot, isDir: true},
+	}
+	for _, check := range checks {
+		info, err := os.Stat(check.path)
 		if err != nil {
-			return fmt.Errorf("%s不可用: %w", name, err)
+			return fmt.Errorf("%s不可用: %w", check.name, err)
 		}
-		if name == "Catalog" && !info.IsDir() {
-			return fmt.Errorf("%s不是目录: %s", name, path)
+		if check.isDir && !info.IsDir() {
+			return fmt.Errorf("%s不是目录: %s", check.name, check.path)
 		}
-		if name != "Catalog" && !info.Mode().IsRegular() {
-			return fmt.Errorf("%s不是普通文件: %s", name, path)
+		if !check.isDir && !info.Mode().IsRegular() {
+			return fmt.Errorf("%s不是普通文件: %s", check.name, check.path)
 		}
 	}
 	if _, err := os.Stat(options.InboundConfig); err != nil {
