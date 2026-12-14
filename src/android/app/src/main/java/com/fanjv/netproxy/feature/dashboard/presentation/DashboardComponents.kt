@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.fanjv.netproxy.R
 import com.fanjv.netproxy.core.ui.component.AppContentCard
+import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.ui.unit.Dp
@@ -73,6 +74,7 @@ internal fun SpeedChartCard(
     trafficSamples: List<TrafficSample>,
     statusSummary: String,
     isRunning: Boolean,
+    serviceTransitioning: Boolean,
     serviceControlEnabled: Boolean,
     modifier: Modifier = Modifier,
     uptimeReadyAt: Long? = null,
@@ -82,7 +84,13 @@ internal fun SpeedChartCard(
         Column {
             SwitchPreference(
                 title = stringResource(R.string.service_status),
+                titleColor = if (serviceTransitioning) {
+                    BasicComponentDefaults.titleColor(disabledColor = colorScheme.onBackground)
+                } else BasicComponentDefaults.titleColor(),
                 summary = if (uptimeReadyAt != null) uptimeSummary(uptimeReadyAt) else statusSummary,
+                summaryColor = if (serviceTransitioning) {
+                    BasicComponentDefaults.summaryColor(disabledColor = colorScheme.onSurfaceVariantSummary)
+                } else BasicComponentDefaults.summaryColor(),
                 checked = isRunning,
                 enabled = serviceControlEnabled,
                 onCheckedChange = { if (serviceControlEnabled) onToggleService() }

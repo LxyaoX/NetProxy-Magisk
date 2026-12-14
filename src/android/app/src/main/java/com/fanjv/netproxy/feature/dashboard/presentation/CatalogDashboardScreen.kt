@@ -139,6 +139,7 @@ internal fun CatalogDashboardScreen(
                         trafficSamples = if (state.serviceStatusKnown) state.trafficSamples else emptyList(),
                         statusSummary = serviceSummary,
                         isRunning = state.showRunningCard,
+                        serviceTransitioning = state.isStarting || state.isStopping,
                         serviceControlEnabled = state.canToggleService,
                         modifier = Modifier.padding(top = 12.dp),
                         uptimeReadyAt = state.readyAt.takeIf { state.isReady && it > 0 },
