@@ -75,7 +75,7 @@ func RecordRuntimeSyncSuccess(ctx context.Context, root, groupID string, now tim
 
 // RecordRuntimeSyncNotRunning 记录服务未运行时已确认的持久化状态，并保留未完成的运行时同步错误。
 func RecordRuntimeSyncNotRunning(ctx context.Context, root, groupID string, now time.Time) error {
-	if strings.TrimSpace(root) == "" || !validGroupID(groupID) {
+	if strings.TrimSpace(root) == "" || !catalog.IsValidGroupID(groupID) {
 		return errors.New("订阅目录或分组无效")
 	}
 	releaseGroup, err := catalog.Acquire(ctx, root, groupID)
@@ -107,7 +107,7 @@ func RecordRuntimeSyncNotRunning(ctx context.Context, root, groupID string, now 
 }
 
 func updateRuntimeMetadata(ctx context.Context, root, groupID string, pending bool, lastError, state string, history map[string]any, now time.Time) error {
-	if strings.TrimSpace(root) == "" || !validGroupID(groupID) {
+	if strings.TrimSpace(root) == "" || !catalog.IsValidGroupID(groupID) {
 		return errors.New("订阅目录或分组无效")
 	}
 	releaseGroup, err := catalog.Acquire(ctx, root, groupID)

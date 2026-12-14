@@ -10,6 +10,7 @@ import (
 
 	json "encoding/json/v2"
 
+	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/catalog"
 	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/processlock"
 	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/provider"
 )
@@ -41,7 +42,7 @@ func CancelMessage(requested bool) string {
 // RequestCancel 仅为仍持有活动更新锁的进程写入取消标记。
 // 空闲任务和残留锁不能污染下一次订阅更新。
 func RequestCancel(root, groupID, progressDir string) (bool, error) {
-	if strings.TrimSpace(root) == "" || !validGroupID(groupID) {
+	if strings.TrimSpace(root) == "" || !catalog.IsValidGroupID(groupID) {
 		return false, &Error{Code: "subscription.invalid_target", Message: "订阅目录或分组无效"}
 	}
 	if strings.TrimSpace(progressDir) == "" {
@@ -205,19 +206,6 @@ func lockActive(path string) (bool, error) {
 func lockReady(path string) bool {
 	_, err := os.Stat(filepath.Join(path, "pid"))
 	return err == nil
-}
-
-func validGroupID(value string) bool {
-	if value == "" || value == "staging" || strings.Contains(value, "..") {
-		return false
-	}
-	for index, char := range value {
-		if (char >= 'a' && char <= 'z') || (char >= 'A' && char <= 'Z') || (char >= '0' && char <= '9') || (index > 0 && (char == '.' || char == '_' || char == '-')) {
-			continue
-		}
-		return false
-	}
-	return true
 }
 
 func formatTime(value time.Time) string { return value.UTC().Format(time.RFC3339) }

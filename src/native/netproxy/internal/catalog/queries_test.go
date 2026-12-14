@@ -33,7 +33,7 @@ func TestCatalogGroupQueries(t *testing.T) {
 func TestNewSubscriptionGroupID(t *testing.T) {
 	root := t.TempDir()
 	subscriptionID, err := NewSubscriptionGroupID(context.Background(), root)
-	if err != nil || !validGroupID.MatchString(subscriptionID) {
+	if err != nil || !IsValidGroupID(subscriptionID) {
 		t.Fatalf("subscription id: %q, %v", subscriptionID, err)
 	}
 	if len(subscriptionID) != 36 {

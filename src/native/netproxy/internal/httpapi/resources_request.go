@@ -5,6 +5,8 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+
+	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/catalog"
 )
 
 func resourceDecode(r *http.Request, target any) error {
@@ -73,16 +75,7 @@ func resourceGroupID(group string, optional bool) error {
 	if group == "" && optional {
 		return nil
 	}
-	if group == "" || group == "staging" || strings.Contains(group, "..") {
-		return invalid("分组 ID 无效")
-	}
-	for index, char := range group {
-		if char >= 'a' && char <= 'z' || char >= 'A' && char <= 'Z' || char >= '0' && char <= '9' {
-			continue
-		}
-		if index > 0 && (char == '.' || char == '_' || char == '-') {
-			continue
-		}
+	if !catalog.IsValidGroupID(group) {
 		return invalid("分组 ID 无效")
 	}
 	return nil

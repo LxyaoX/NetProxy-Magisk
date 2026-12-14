@@ -71,7 +71,7 @@ func Update(ctx context.Context, options UpdateOptions) (Result, error) {
 	if strings.TrimSpace(options.Root) == "" || strings.TrimSpace(options.GroupID) == "" {
 		return Result{}, &Error{Code: "subscription.invalid_target", Message: "订阅目录或分组为空"}
 	}
-	if !validGroupID(options.GroupID) {
+	if !catalog.IsValidGroupID(options.GroupID) {
 		return Result{}, &Error{Code: "subscription.invalid_group", Message: "订阅分组 ID 无效"}
 	}
 	if options.Now.IsZero() {
