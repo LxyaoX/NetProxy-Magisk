@@ -1,0 +1,74 @@
+package module
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+)
+
+func writeFakeSysctl(t *testing.T, root, rel, value string) {
+	t.Helper()
+	path := filepath.Join(root, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatalf("mkdir %s: %v", path, err)
+	}
+	if err := os.WriteFile(path, []byte(value+"\n"), 0o644); err != nil {
+		t.Fatalf("write %s: %v", path, err)
+	}
+}
+
+func TestTuneKernelNetworkAppliesCAKEBBRAndBuffers(t *testing.T) {
+	root := t.TempDir()
+	writeFakeSysctl(t, root, "net/core/default_qdisc", "pfifo_fast")
+	writeFakeSysctl(t, root, "net/ipv4/tcp_available_congestion_control", "cubic reno bbr")
+	writeFakeSysctl(t, root, "net/ipv4/tcp_congestion_control", "cubic")
+	writeFakeSysctl(t, root, "net/core/rmem_max", "212992")
+	writeFakeSysctl(t, root, "net/core/wmem_max", "212992")
+	writeFakeSysctl(t, root, "net/core/rmem_default", "212992")
+	writeFakeSysctl(t, root, "net/core/wmem_default", "16777216") // 已高于目标值，不应被降级
+	writeFakeSysctl(t, root, "net/ipv4/tcp_mtu_probing", "0")
+
+	applied := tuneKernelNetwork(root)
+	want := []string{
+		"qdisc=cake",
+		"cc=bbr",
+		"rmem_max=8388608",
+		"wmem_max=8388608",
+		"rmem_default=1048576",
+		"mtu_probing=1",
+	}
+	if !slices.Equal(applied, want) {
+		t.Fatalf("applied = %v, want %v", applied, want)
+	}
+	if got, _ := readSysctl(root, "net/core/wmem_default"); got != "16777216" {
+		t.Fatalf("wmem_default was unexpectedly lowered to %q", got)
+	}
+
+	// 二次执行应为幂等空操作，不重复写入。
+	if second := tuneKernelNetwork(root); len(second) != 0 {
+		t.Fatalf("expected idempotent second run, got %v", second)
+	}
+}
+
+func TestTuneKernelNetworkPrefersBBR3AndPreservesCAKE(t *testing.T) {
+	root := t.TempDir()
+	writeFakeSysctl(t, root, "net/core/default_qdisc", "cake")
+	writeFakeSysctl(t, root, "net/ipv4/tcp_available_congestion_control", "cubic bbr bbr3")
+	writeFakeSysctl(t, root, "net/ipv4/tcp_congestion_control", "bbr")
+
+	applied := tuneKernelNetwork(root)
+	if !slices.Equal(applied, []string{"cc=bbr3"}) {
+		t.Fatalf("applied = %v, want [cc=bbr3]", applied)
+	}
+}
+
+func TestTuneKernelNetworkSkipsWhenUnavailable(t *testing.T) {
+	root := t.TempDir()
+	writeFakeSysctl(t, root, "net/ipv4/tcp_available_congestion_control", "cubic reno")
+	writeFakeSysctl(t, root, "net/ipv4/tcp_congestion_control", "cubic")
+
+	if applied := tuneKernelNetwork(root); len(applied) != 0 {
+		t.Fatalf("expected no changes when bbr unavailable, got %v", applied)
+	}
+}
