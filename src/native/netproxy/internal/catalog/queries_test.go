@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"uuid"
 )
@@ -33,7 +34,7 @@ func TestCatalogGroupQueries(t *testing.T) {
 func TestNewSubscriptionGroupID(t *testing.T) {
 	root := t.TempDir()
 	subscriptionID, err := NewSubscriptionGroupID(context.Background(), root)
-	if err != nil || !validGroupID.MatchString(subscriptionID) {
+	if err != nil || !IsValidGroupID(subscriptionID) {
 		t.Fatalf("subscription id: %q, %v", subscriptionID, err)
 	}
 	if len(subscriptionID) != 36 {
@@ -68,5 +69,20 @@ func TestReservedGroupIDsAreRejectedByDirectOperations(t *testing.T) {
 				t.Fatal("保留目录不应解析为 Catalog 分组")
 			}
 		})
+	}
+}
+
+func TestIsValidGroupID(t *testing.T) {
+	valid := []string{"default", "sub_1", "a.b-c", strings.Repeat("a", maxGroupIDLength)}
+	for _, id := range valid {
+		if !IsValidGroupID(id) {
+			t.Fatalf("expected valid group ID: %q", id)
+		}
+	}
+	invalid := []string{"", "staging", "..", "a..b", ".hidden", "-dash", "bad/slash", strings.Repeat("a", maxGroupIDLength+1)}
+	for _, id := range invalid {
+		if IsValidGroupID(id) {
+			t.Fatalf("expected invalid group ID: %q", id)
+		}
 	}
 }

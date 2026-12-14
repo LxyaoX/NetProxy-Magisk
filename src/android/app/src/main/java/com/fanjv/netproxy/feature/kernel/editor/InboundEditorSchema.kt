@@ -1,5 +1,6 @@
 package com.fanjv.netproxy.feature.kernel.editor
 
+import com.fanjv.netproxy.feature.kernel.presentation.isInboundDocumentId
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -8,7 +9,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 
 internal fun editorSchema(root: JsonObject, documentId: String): JsonObject {
-    if (documentId != "inbound" && !documentId.startsWith("inbound/")) return root
+    if (!documentId.isInboundDocumentId()) return root
     val definitions = root.getValue("\$defs").jsonObject
     val variants = definitions.getValue("Inbound").jsonObject.getValue("oneOf") as JsonArray
     fun nativeReference(type: String): JsonObject {

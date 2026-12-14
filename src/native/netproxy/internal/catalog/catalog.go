@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -22,11 +21,27 @@ import (
 	"github.com/sagernet/sing/common/json/badoption"
 )
 
-var validGroupID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+const maxGroupIDLength = 128
 
-// isValidGroupID 统一拒绝事务目录和可能改变路径语义的分组 ID。
+// IsValidGroupID 统一拒绝事务目录、超长名称和可能改变路径语义的分组 ID。
+func IsValidGroupID(value string) bool {
+	if value == "" || len(value) > maxGroupIDLength || value == stagingDirName || strings.Contains(value, "..") {
+		return false
+	}
+	for index, char := range value {
+		if (char >= 'a' && char <= 'z') || (char >= 'A' && char <= 'Z') || (char >= '0' && char <= '9') {
+			continue
+		}
+		if index > 0 && (char == '.' || char == '_' || char == '-') {
+			continue
+		}
+		return false
+	}
+	return true
+}
+
 func isValidGroupID(value string) bool {
-	return validGroupID.MatchString(value) && value != stagingDirName && !strings.Contains(value, "..")
+	return IsValidGroupID(value)
 }
 
 // isGroupDir 判断 Catalog 根目录下的条目是否为可用分组目录。

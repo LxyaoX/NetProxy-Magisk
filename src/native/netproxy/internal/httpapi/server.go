@@ -73,7 +73,7 @@ func New(options moduleapp.Options, config apiconfig.Config) (*Server, error) {
 		platform: androidplatform.Client{DEX: paths.New(options.ModuleDir).AndroidPlatformDEX()}, appSlots: make(chan struct{}, 1)}
 	s.lifetime, s.stopEvents = context.WithCancel(context.Background())
 	s.options.TransferContext = s.lifetime
-	s.version, s.versionCode = readModuleVersion(paths.New(options.ModuleDir).ModuleProp())
+	s.version, s.versionCode = paths.ReadModuleVersion(paths.New(options.ModuleDir).ModuleProp())
 	s.route("GET /api/v1/info", 5*time.Second, false, s.info)
 	s.registerResources()
 	s.registerAndroid()
@@ -386,20 +386,4 @@ func (s *Server) info(context.Context, *http.Request) (contract.Result, error) {
 			"heap_released_bytes": memory[2].Value.Uint64(), "stack_inuse_bytes": memory[3].Value.Uint64()},
 		"version_code": s.versionCode, "instance_id": s.instance, "pid": os.Getpid(), "platform": runtime.GOOS,
 		"capabilities": []string{"module", "catalog", "subscriptions", "offline_delay", "events"}}), nil
-}
-
-func readModuleVersion(path string) (string, string) {
-	version, build := "unknown", "unknown"
-	if content, err := os.ReadFile(path); err == nil {
-		for line := range strings.SplitSeq(string(content), "\n") {
-			key, value, _ := strings.Cut(strings.TrimSpace(line), "=")
-			switch key {
-			case "version":
-				version = value
-			case "versionCode":
-				build = value
-			}
-		}
-	}
-	return version, build
 }

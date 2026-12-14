@@ -95,20 +95,13 @@ func New(layout paths.Layout) *Reporter {
 	if runtime.GOOS != "android" || !layout.IsLive() || !ValidCredentials(ProjectToken, IngestionHost) {
 		return nil
 	}
+	rawVersion, rawCode := paths.ReadModuleVersion(layout.ModuleProp())
 	version, code := "unknown", "unknown"
-	content, err := os.ReadFile(layout.ModuleProp())
-	if err == nil {
-		for line := range strings.SplitSeq(string(content), "\n") {
-			key, value, _ := strings.Cut(strings.TrimSpace(line), "=")
-			if key == "version" && validVersion(value) {
-				version = value
-			}
-			if key == "versionCode" {
-				if _, err := strconv.ParseUint(value, 10, 64); err == nil {
-					code = value
-				}
-			}
-		}
+	if validVersion(rawVersion) {
+		version = rawVersion
+	}
+	if _, err := strconv.ParseUint(rawCode, 10, 64); err == nil {
+		code = rawCode
 	}
 	return &Reporter{
 		statePath: layout.TelemetryState(), lockPath: layout.TelemetryLock(),

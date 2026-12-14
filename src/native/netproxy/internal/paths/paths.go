@@ -135,3 +135,30 @@ func SingBoxLocalRulesDir(singBoxDir string) string {
 func SingBoxRemoteRulesDir(singBoxDir string) string {
 	return filepath.Join(SingBoxRulesDir(singBoxDir), "remote")
 }
+
+// ReadModuleVersion 从 module.prop 读取 version 与 versionCode，缺失或为空时回退为 "unknown"。
+func ReadModuleVersion(path string) (string, string) {
+	version, versionCode := "unknown", "unknown"
+	content, err := os.ReadFile(path)
+	if err != nil {
+		return version, versionCode
+	}
+	for rawLine := range strings.SplitSeq(string(content), "\n") {
+		line := strings.TrimSpace(strings.TrimPrefix(rawLine, "\ufeff"))
+		key, value, found := strings.Cut(line, "=")
+		if !found {
+			continue
+		}
+		value = strings.TrimSpace(value)
+		if value == "" {
+			value = "unknown"
+		}
+		switch key {
+		case "version":
+			version = value
+		case "versionCode":
+			versionCode = value
+		}
+	}
+	return version, versionCode
+}

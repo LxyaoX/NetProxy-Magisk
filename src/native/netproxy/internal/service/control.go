@@ -1,16 +1,9 @@
 package service
 
 import (
-	"bufio"
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
-	"io"
-	"os"
-	"path/filepath"
-	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -155,23 +148,13 @@ func ReadStatus(ctx context.Context, options Options) (Status, error) {
 	return status, ctx.Err()
 }
 
-// CPUUsage 采集进程与系统 CPU 计数，供普通快照和共享事件流使用。
-func CPUUsage(pid int) (uint64, uint64, int) {
-	system, count := systemCPUTicks()
-	var process uint64
-	if pid > 0 {
-		process = processCPUTicks(pid)
-	}
-	return process, system, count
-}
-
 // ReadNodes 读取 Catalog 节点组，不依赖 sing-box 是否运行。
 func ReadNodes(ctx context.Context, options Options, groupID string) ([]catalog.GroupSnapshot, error) {
 	options = normalizeOptions(options)
-	if strings.TrimSpace(options.CatalogRoot) == "" {
+	if options.CatalogRoot == "" {
 		return nil, errors.New("Catalog 根目录不能为空")
 	}
-	if strings.TrimSpace(groupID) != "" {
+	if groupID != "" {
 		resolved, err := catalog.ResolveGroup(ctx, options.CatalogRoot, groupID)
 		if err != nil {
 			return nil, err
@@ -205,37 +188,28 @@ func ReadRuntimeMode(ctx context.Context, options Options) (string, error) {
 
 // SetMode 提交内核原生模式，并确认内核没有静默拒绝该模式。
 func SetMode(ctx context.Context, options Options, mode string) error {
-	client, requestContext, cancel, err := newClient(ctx, options)
-	if err != nil {
-		return err
-	}
-	defer cancel()
-	defer client.Close()
-	if err := client.SetMode(requestContext, mode); err != nil {
-		return err
-	}
-	actual, err := client.Mode(requestContext)
-	if err != nil {
-		return err
-	}
-	if actual.Current != mode {
-		return fmt.Errorf("核心模式未生效: 期望 %s，实际 %s", mode, actual.Current)
-	}
-	return nil
+	return withClient(ctx, options, func(requestContext context.Context, client *serviceapi.Client) error {
+		if err := client.SetMode(requestContext, mode); err != nil {
+			return err
+		}
+		actual, err := client.Mode(requestContext)
+		if err != nil {
+			return err
+		}
+		if actual.Current != mode {
+			return fmt.Errorf("核心模式未生效: 期望 %s，实际 %s", mode, actual.Current)
+		}
+		return nil
+	})
 }
 
 // CloseAllConnections 关闭核心当前维护的全部连接。
 func CloseAllConnections(ctx context.Context, options Options) error {
-	client, requestContext, cancel, err := newClient(ctx, options)
-	if err != nil {
-		return err
-	}
-	defer cancel()
-	defer client.Close()
-	return client.CloseAllConnections(requestContext)
+	return withClient(ctx, options, func(requestContext context.Context, client *serviceapi.Client) error {
+		return client.CloseAllConnections(requestContext)
+	})
 }
 
-// Delay 通过 Service API 发起异步测速，并返回当前可用的延迟快照。
 func normalizeOptions(options Options) Options {
 	layout := paths.Default()
 	if options.SingBoxConfig == "" {
@@ -259,6 +233,13 @@ func normalizeOptions(options Options) Options {
 	return options
 }
 
+func withClient(ctx context.Context, options Options, fn func(context.Context, *serviceapi.Client) error) error {
+	_, err := withClientValue(ctx, options, func(requestContext context.Context, client *serviceapi.Client) (struct{}, error) {
+		return struct{}{}, fn(requestContext, client)
+	})
+	return err
+}
+
 func newClient(ctx context.Context, options Options) (*serviceapi.Client, context.Context, context.CancelFunc, error) {
 	options = normalizeOptions(options)
 	client, err := serviceapi.New(options.ServiceAddress, options.ServiceSecret)
@@ -269,72 +250,75 @@ func newClient(ctx context.Context, options Options) (*serviceapi.Client, contex
 	return client, requestContext, cancel, nil
 }
 
-func readRuntimeMode(ctx context.Context, options Options) (string, error) {
-	options.RequestTimeout = 500 * time.Millisecond
+func withClientValue[T any](ctx context.Context, options Options, fn func(context.Context, *serviceapi.Client) (T, error)) (T, error) {
+	var zero T
 	client, requestContext, cancel, err := newClient(ctx, options)
 	if err != nil {
-		return "", err
+		return zero, err
 	}
 	defer cancel()
 	defer client.Close()
-	mode, err := client.Mode(requestContext)
-	if err != nil {
-		return "", err
-	}
-	if mode.Current == "" {
-		return "", errors.New("核心未返回当前模式")
-	}
-	return mode.Current, nil
+	return fn(requestContext, client)
+}
+
+func readRuntimeMode(ctx context.Context, options Options) (string, error) {
+	options.RequestTimeout = 500 * time.Millisecond
+	return withClientValue(ctx, options, func(requestContext context.Context, client *serviceapi.Client) (string, error) {
+		mode, err := client.Mode(requestContext)
+		if err != nil {
+			return "", err
+		}
+		if mode.Current == "" {
+			return "", errors.New("核心未返回当前模式")
+		}
+		return mode.Current, nil
+	})
 }
 
 func mergeRuntimeStatus(ctx context.Context, options Options, status *Status, state RecordedState) {
 	status.OutboundMode = unknownOutboundMode
-	client, requestContext, cancel, err := newClient(ctx, options)
-	if err != nil {
-		return
-	}
-	defer cancel()
-	defer client.Close()
-	var (
-		mode        serviceapi.Mode
-		modeErr     error
-		apiStatus   serviceapi.Status
-		statusErr   error
-		waitGroup   sync.WaitGroup
-		started     serviceapi.StartedAt
-		identityErr error
-	)
-	confirmedIdentity := status.PID != nil && state.PID == int64(*status.PID) && state.CoreStartedAtMillis > 0 && state.ActiveBackend == "ebpf"
-	if confirmedIdentity {
-		waitGroup.Go(func() { started, identityErr = client.StartedAt(requestContext) })
-	}
-	waitGroup.Go(func() {
-		modeContext, modeCancel := context.WithTimeout(requestContext, 500*time.Millisecond)
-		defer modeCancel()
-		mode, modeErr = client.Mode(modeContext)
-	})
-	waitGroup.Go(func() {
-		apiStatus, statusErr = client.Status(requestContext)
-	})
-	waitGroup.Wait()
-	if confirmedIdentity && identityErr == nil && started.UnixMilli == state.CoreStartedAtMillis {
-		status.CoreStartedAtMillis = started.UnixMilli
-		backend := state.ActiveBackend
-		status.ActiveBackend = &backend
-	}
+	_ = withClient(ctx, options, func(requestContext context.Context, client *serviceapi.Client) error {
+		var (
+			mode        serviceapi.Mode
+			modeErr     error
+			apiStatus   serviceapi.Status
+			statusErr   error
+			waitGroup   sync.WaitGroup
+			started     serviceapi.StartedAt
+			identityErr error
+		)
+		confirmedIdentity := status.PID != nil && state.PID == int64(*status.PID) && state.CoreStartedAtMillis > 0 && state.ActiveBackend == "ebpf"
+		if confirmedIdentity {
+			waitGroup.Go(func() { started, identityErr = client.StartedAt(requestContext) })
+		}
+		waitGroup.Go(func() {
+			modeContext, modeCancel := context.WithTimeout(requestContext, 500*time.Millisecond)
+			defer modeCancel()
+			mode, modeErr = client.Mode(modeContext)
+		})
+		waitGroup.Go(func() {
+			apiStatus, statusErr = client.Status(requestContext)
+		})
+		waitGroup.Wait()
+		if confirmedIdentity && identityErr == nil && started.UnixMilli == state.CoreStartedAtMillis {
+			status.CoreStartedAtMillis = started.UnixMilli
+			backend := state.ActiveBackend
+			status.ActiveBackend = &backend
+		}
 
-	if modeErr == nil && mode.Current != "" {
-		status.OutboundMode = mode.Current
-	}
-	if statusErr != nil {
-		return
-	}
-	status.MemoryBytes = apiStatus.Memory
-	status.ConnectionsIn = apiStatus.ConnectionsIn
-	status.ConnectionsOut = apiStatus.ConnectionsOut
-	status.UploadTotal = apiStatus.UplinkTotal
-	status.DownloadTotal = apiStatus.DownlinkTotal
-
+		if modeErr == nil && mode.Current != "" {
+			status.OutboundMode = mode.Current
+		}
+		if statusErr != nil {
+			return nil
+		}
+		status.MemoryBytes = apiStatus.Memory
+		status.ConnectionsIn = apiStatus.ConnectionsIn
+		status.ConnectionsOut = apiStatus.ConnectionsOut
+		status.UploadTotal = apiStatus.UplinkTotal
+		status.DownloadTotal = apiStatus.DownlinkTotal
+		return nil
+	})
 }
 
 func readWorkerStatus(ctx context.Context, options Options) (worker.Status, error) {
@@ -343,198 +327,4 @@ func readWorkerStatus(ctx context.Context, options Options) (worker.Status, erro
 	workerOptions.PIDFile = options.WorkerPIDFile
 	workerOptions.ModuleConfig = options.ModuleConfig
 	return worker.ReadStatus(ctx, workerOptions)
-}
-
-// FindProcess 返回与指定可执行文件匹配的存活进程；statePID 可避免 /proc 扫描。
-func FindProcess(executable string, statePID int) int {
-	selfPID := os.Getpid()
-	if statePID > 0 && statePID != selfPID && ProcessAlive(statePID) && (executable == "" || processMatches(statePID, executable)) {
-		return statePID
-	}
-	if executable == "" {
-		return 0
-	}
-	names, err := readProcNames()
-	if err != nil {
-		return 0
-	}
-	for _, name := range names {
-		pid, err := strconv.Atoi(name)
-		if err != nil || pid <= 0 || pid == selfPID {
-			continue
-		}
-		if processMatches(pid, executable) && ProcessAlive(pid) {
-			return pid
-		}
-	}
-	return 0
-}
-
-// ProcessRunning 判断指定可执行文件是否正在运行。
-func ProcessRunning(executable string) bool {
-	return FindProcess(executable, 0) > 0
-}
-
-// ProcessAlive 判断指定 PID 对应进程是否仍存活，过滤已退出但尚未回收的僵尸/死亡态。
-func ProcessAlive(pid int) bool {
-	if pid <= 0 {
-		return false
-	}
-	content, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "stat"))
-	if err != nil {
-		return false
-	}
-	return parseProcessStatAlive(string(content))
-}
-
-func parseProcessStatAlive(content string) bool {
-	_, fields, found := strings.CutLast(content, ")")
-	if !found {
-		return false
-	}
-	fields = strings.TrimLeft(fields, " \t")
-	return len(fields) > 0 && fields[0] != 'Z' && fields[0] != 'X'
-}
-
-func readProcNames() ([]string, error) {
-	dir, err := os.Open("/proc")
-	if err != nil {
-		return nil, err
-	}
-	defer dir.Close()
-	return dir.Readdirnames(-1)
-}
-
-func processMatches(pid int, executable string) bool {
-	if pid <= 0 || pid == os.Getpid() || executable == "" {
-		return false
-	}
-	procPath := filepath.Join("/proc", strconv.Itoa(pid))
-	if target, err := os.Readlink(filepath.Join(procPath, "exe")); err == nil {
-		return executableMatches(target, executable)
-	}
-	content, err := os.ReadFile(filepath.Join(procPath, "cmdline"))
-	if err != nil {
-		return false
-	}
-	command, _, _ := strings.Cut(string(content), "\x00")
-	return executableMatches(command, executable)
-}
-
-func executableMatches(candidate, target string) bool {
-	candidate = strings.TrimSuffix(candidate, " (deleted)")
-	candidate = filepath.Clean(candidate)
-	target = filepath.Clean(target)
-	if candidate == "." || target == "." || candidate == "" || target == "" {
-		return false
-	}
-	if candidate == target {
-		return true
-	}
-	return false
-}
-
-func processCPUTicks(pid int) uint64 {
-	content, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
-	if err != nil {
-		return 0
-	}
-	return parseProcessCPUTicks(content)
-}
-
-func parseProcessCPUTicks(content []byte) uint64 {
-	pos := bytes.LastIndexByte(content, ')')
-	if pos < 0 {
-		return 0
-	}
-	fields := content[pos+1:]
-	var user, system uint64
-	index := 0
-	for i := 0; i < len(fields); {
-		for i < len(fields) && (fields[i] == ' ' || fields[i] == '\t' || fields[i] == '\n' || fields[i] == '\r') {
-			i++
-		}
-		start := i
-		for i < len(fields) && fields[i] != ' ' && fields[i] != '\t' && fields[i] != '\n' && fields[i] != '\r' {
-			i++
-		}
-		if start == i {
-			break
-		}
-		if index == 11 {
-			user, _ = parseUintBytes(fields[start:i])
-		} else if index == 12 {
-			system, _ = parseUintBytes(fields[start:i])
-			return user + system
-		}
-		index++
-	}
-	return 0
-}
-
-func systemCPUTicks() (uint64, int) {
-	file, err := os.Open("/proc/stat")
-	if err != nil {
-		return 0, 1
-	}
-	defer file.Close()
-	return parseSystemCPUTicks(file)
-}
-
-func parseSystemCPUTicks(reader io.Reader) (uint64, int) {
-	var total uint64
-	cpuCount := 0
-	var buf [4096]byte
-	scanner := bufio.NewScanner(reader)
-	scanner.Buffer(buf[:0], bufio.MaxScanTokenSize)
-	for scanner.Scan() {
-		line := scanner.Bytes()
-		if len(line) < 3 || line[0] != 'c' || line[1] != 'p' || line[2] != 'u' {
-			// /proc/stat 的 cpu 与 cpuN 固定位于顶部，遇到 intr 等长行即可提前结束扫描。
-			break
-		}
-		key, rest, _ := bytes.Cut(line, []byte{' '})
-		if len(key) == 3 {
-			for i := 0; i < len(rest); {
-				for i < len(rest) && (rest[i] == ' ' || rest[i] == '\t') {
-					i++
-				}
-				start := i
-				for i < len(rest) && rest[i] != ' ' && rest[i] != '\t' {
-					i++
-				}
-				if start < i {
-					if part, ok := parseUintBytes(rest[start:i]); ok {
-						total += part
-					}
-				}
-			}
-			continue
-		}
-		if _, ok := parseUintBytes(key[3:]); ok {
-			cpuCount++
-		}
-	}
-	if cpuCount == 0 {
-		cpuCount = 1
-	}
-	return total, cpuCount
-}
-
-func parseUintBytes(raw []byte) (uint64, bool) {
-	if len(raw) == 0 {
-		return 0, false
-	}
-	var value uint64
-	for _, b := range raw {
-		if b < '0' || b > '9' {
-			return 0, false
-		}
-		digit := uint64(b - '0')
-		if value > (^uint64(0)-digit)/10 {
-			return 0, false
-		}
-		value = value*10 + digit
-	}
-	return value, true
 }

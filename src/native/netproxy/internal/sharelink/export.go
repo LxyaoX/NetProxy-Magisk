@@ -131,24 +131,15 @@ func exportVMess(tag string, options *option.VMessOutboundOptions) (string, erro
 		UUID: options.UUID, AlterID: strconv.Itoa(options.AlterId), Security: options.Security, Network: "tcp",
 	}
 	if options.Transport != nil {
-		switch options.Transport.Type {
-		case C.V2RayTransportTypeWebsocket:
-			link.Network = "ws"
-			link.Path = withEarlyData(options.Transport.WebsocketOptions.Path, options.Transport.WebsocketOptions.MaxEarlyData)
-			link.Host = firstHeader(options.Transport.WebsocketOptions.Headers, "Host")
-		case C.V2RayTransportTypeHTTP:
-			link.Network = "h2"
-			link.Path = options.Transport.HTTPOptions.Path
-			link.Host = strings.Join([]string(options.Transport.HTTPOptions.Host), ",")
-		case C.V2RayTransportTypeGRPC:
-			link.Network = "grpc"
-			link.Host = options.Transport.GRPCOptions.ServiceName
-		case C.V2RayTransportTypeHTTPUpgrade:
-			link.Network = "httpupgrade"
-			link.Path = options.Transport.HTTPUpgradeOptions.Path
-			link.Host = options.Transport.HTTPUpgradeOptions.Host
-		default:
+		spec := extractTransport(options.Transport)
+		if !spec.known {
 			return "", fmt.Errorf("VMess 传输类型 %q 暂不支持导出", options.Transport.Type)
+		}
+		link.Network = spec.vmessNetwork
+		link.Path = spec.path
+		link.Host = spec.host
+		if spec.serviceName != "" {
+			link.Host = spec.serviceName
 		}
 	}
 	if options.TLS != nil && options.TLS.Enabled {
@@ -169,28 +160,65 @@ func exportVMess(tag string, options *option.VMessOutboundOptions) (string, erro
 	return "vmess://" + base64.StdEncoding.EncodeToString(content), nil
 }
 
+type transportSpec struct {
+	vmessNetwork string
+	queryType    string
+	host         string
+	path         string
+	serviceName  string
+	known        bool
+}
+
+func extractTransport(transport *option.V2RayTransportOptions) transportSpec {
+	switch transport.Type {
+	case C.V2RayTransportTypeWebsocket:
+		return transportSpec{
+			vmessNetwork: "ws",
+			queryType:    transport.Type,
+			host:         firstHeader(transport.WebsocketOptions.Headers, "Host"),
+			path:         withEarlyData(transport.WebsocketOptions.Path, transport.WebsocketOptions.MaxEarlyData),
+			known:        true,
+		}
+	case C.V2RayTransportTypeHTTP:
+		return transportSpec{
+			vmessNetwork: "h2",
+			queryType:    "http",
+			host:         strings.Join([]string(transport.HTTPOptions.Host), ","),
+			path:         transport.HTTPOptions.Path,
+			known:        true,
+		}
+	case C.V2RayTransportTypeGRPC:
+		return transportSpec{
+			vmessNetwork: "grpc",
+			queryType:    transport.Type,
+			serviceName:  transport.GRPCOptions.ServiceName,
+			known:        true,
+		}
+	case C.V2RayTransportTypeHTTPUpgrade:
+		return transportSpec{
+			vmessNetwork: "httpupgrade",
+			queryType:    transport.Type,
+			host:         transport.HTTPUpgradeOptions.Host,
+			path:         transport.HTTPUpgradeOptions.Path,
+			known:        true,
+		}
+	default:
+		return transportSpec{queryType: transport.Type}
+	}
+}
+
 func commonQuery(tls *option.OutboundTLSOptions, transport *option.V2RayTransportOptions) url.Values {
 	query := tlsQuery(tls)
 	if transport == nil {
 		query.Set("type", "tcp")
 		return query
 	}
-	query.Set("type", transport.Type)
-	switch transport.Type {
-	case C.V2RayTransportTypeWebsocket:
-		setIfNotEmpty(query, "host", firstHeader(transport.WebsocketOptions.Headers, "Host"))
-		setIfNotEmpty(query, "path", withEarlyData(transport.WebsocketOptions.Path, transport.WebsocketOptions.MaxEarlyData))
-	case C.V2RayTransportTypeHTTP:
-		query.Set("type", "http")
-		setIfNotEmpty(query, "host", strings.Join([]string(transport.HTTPOptions.Host), ","))
-		setIfNotEmpty(query, "path", transport.HTTPOptions.Path)
-	case C.V2RayTransportTypeGRPC:
-		setIfNotEmpty(query, "serviceName", transport.GRPCOptions.ServiceName)
-		setIfNotEmpty(query, "grpc-service-name", transport.GRPCOptions.ServiceName)
-	case C.V2RayTransportTypeHTTPUpgrade:
-		setIfNotEmpty(query, "host", transport.HTTPUpgradeOptions.Host)
-		setIfNotEmpty(query, "path", transport.HTTPUpgradeOptions.Path)
-	}
+	spec := extractTransport(transport)
+	query.Set("type", spec.queryType)
+	setIfNotEmpty(query, "host", spec.host)
+	setIfNotEmpty(query, "path", spec.path)
+	setIfNotEmpty(query, "serviceName", spec.serviceName)
+	setIfNotEmpty(query, "grpc-service-name", spec.serviceName)
 	return query
 }
 
