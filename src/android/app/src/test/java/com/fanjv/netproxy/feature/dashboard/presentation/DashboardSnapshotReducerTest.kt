@@ -34,13 +34,12 @@ class DashboardSnapshotReducerTest {
     fun `resets cpu baseline when core restarts or stops`() {
         val reducer = DashboardSnapshotReducer(totalMemoryBytes = 2_000)
         val initial = CatalogDashboardUiState()
-        reducer.reduce(initial, service(pid = 10, coreStartedAtMillis = 100, processTicks = 10, systemTicks = 100), 1_000, "--")
+        reducer.reduce(initial, service(pid = 10, coreStartedAtMillis = 100, processTicks = 10, systemTicks = 100), 1_000)
 
         val restarted = reducer.reduce(
             initial,
             service(pid = 11, coreStartedAtMillis = 200, processTicks = 30, systemTicks = 200),
             2_000,
-            "--"
         )
         assertEquals(0f, restarted.cpuUsage)
 
@@ -48,7 +47,6 @@ class DashboardSnapshotReducerTest {
             restarted,
             service(state = "stopped", pid = 11, coreStartedAtMillis = 200, processTicks = 50, systemTicks = 300),
             3_000,
-            "--"
         )
         assertEquals(0f, stopped.cpuUsage)
     }
