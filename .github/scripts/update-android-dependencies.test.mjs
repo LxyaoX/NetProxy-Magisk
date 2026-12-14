@@ -12,15 +12,13 @@ import {
   updateCatalogVersion,
 } from './update-android-dependencies.mjs'
 
-test('周更检查只跟踪有效版本键，复合构建共享的版本保持一致', () => {
-  const root = new URL('../../', import.meta.url)
-  for (const { id, refs } of ANDROID_DEPENDENCIES) {
-    const versions = refs.map(({ file, key }) => {
-      const value = parseCatalogVersions(readFileSync(new URL(file, root), 'utf8')).get(key)
-      assert.ok(isStableVersion(value), `${id}: ${file} 的 ${key} 不是已锁定的稳定版本`)
-      return value
-    })
-    assert.ok(new Set(versions).size <= 1, `${id}: ${versions.join(' / ')}`)
+test('周更检查只跟踪管理器版本目录中的有效版本键', () => {
+  const file = new URL('../../src/android/gradle/libs.versions.toml', import.meta.url)
+  const versions = parseCatalogVersions(readFileSync(file, 'utf8'))
+  for (const { id, key, source } of ANDROID_DEPENDENCIES) {
+    if (source.type === 'gradle') continue
+    const value = versions.get(key)
+    assert.ok(isStableVersion(value), `${id}: ${key} 不是已锁定的稳定版本`)
   }
 })
 
