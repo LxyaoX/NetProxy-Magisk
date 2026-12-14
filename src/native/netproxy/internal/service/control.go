@@ -188,34 +188,26 @@ func ReadRuntimeMode(ctx context.Context, options Options) (string, error) {
 
 // SetMode 提交内核原生模式，并确认内核没有静默拒绝该模式。
 func SetMode(ctx context.Context, options Options, mode string) error {
-	client, requestContext, cancel, err := newClient(ctx, options)
-	if err != nil {
-		return err
-	}
-	defer cancel()
-	defer client.Close()
-	if err := client.SetMode(requestContext, mode); err != nil {
-		return err
-	}
-	actual, err := client.Mode(requestContext)
-	if err != nil {
-		return err
-	}
-	if actual.Current != mode {
-		return fmt.Errorf("核心模式未生效: 期望 %s，实际 %s", mode, actual.Current)
-	}
-	return nil
+	return withClient(ctx, options, func(requestContext context.Context, client *serviceapi.Client) error {
+		if err := client.SetMode(requestContext, mode); err != nil {
+			return err
+		}
+		actual, err := client.Mode(requestContext)
+		if err != nil {
+			return err
+		}
+		if actual.Current != mode {
+			return fmt.Errorf("核心模式未生效: 期望 %s，实际 %s", mode, actual.Current)
+		}
+		return nil
+	})
 }
 
 // CloseAllConnections 关闭核心当前维护的全部连接。
 func CloseAllConnections(ctx context.Context, options Options) error {
-	client, requestContext, cancel, err := newClient(ctx, options)
-	if err != nil {
-		return err
-	}
-	defer cancel()
-	defer client.Close()
-	return client.CloseAllConnections(requestContext)
+	return withClient(ctx, options, func(requestContext context.Context, client *serviceapi.Client) error {
+		return client.CloseAllConnections(requestContext)
+	})
 }
 
 func normalizeOptions(options Options) Options {
@@ -241,6 +233,13 @@ func normalizeOptions(options Options) Options {
 	return options
 }
 
+func withClient(ctx context.Context, options Options, fn func(context.Context, *serviceapi.Client) error) error {
+	_, err := withClientValue(ctx, options, func(requestContext context.Context, client *serviceapi.Client) (struct{}, error) {
+		return struct{}{}, fn(requestContext, client)
+	})
+	return err
+}
+
 func newClient(ctx context.Context, options Options) (*serviceapi.Client, context.Context, context.CancelFunc, error) {
 	options = normalizeOptions(options)
 	client, err := serviceapi.New(options.ServiceAddress, options.ServiceSecret)
@@ -251,71 +250,75 @@ func newClient(ctx context.Context, options Options) (*serviceapi.Client, contex
 	return client, requestContext, cancel, nil
 }
 
-func readRuntimeMode(ctx context.Context, options Options) (string, error) {
-	options.RequestTimeout = 500 * time.Millisecond
+func withClientValue[T any](ctx context.Context, options Options, fn func(context.Context, *serviceapi.Client) (T, error)) (T, error) {
+	var zero T
 	client, requestContext, cancel, err := newClient(ctx, options)
 	if err != nil {
-		return "", err
+		return zero, err
 	}
 	defer cancel()
 	defer client.Close()
-	mode, err := client.Mode(requestContext)
-	if err != nil {
-		return "", err
-	}
-	if mode.Current == "" {
-		return "", errors.New("核心未返回当前模式")
-	}
-	return mode.Current, nil
+	return fn(requestContext, client)
+}
+
+func readRuntimeMode(ctx context.Context, options Options) (string, error) {
+	options.RequestTimeout = 500 * time.Millisecond
+	return withClientValue(ctx, options, func(requestContext context.Context, client *serviceapi.Client) (string, error) {
+		mode, err := client.Mode(requestContext)
+		if err != nil {
+			return "", err
+		}
+		if mode.Current == "" {
+			return "", errors.New("核心未返回当前模式")
+		}
+		return mode.Current, nil
+	})
 }
 
 func mergeRuntimeStatus(ctx context.Context, options Options, status *Status, state RecordedState) {
 	status.OutboundMode = unknownOutboundMode
-	client, requestContext, cancel, err := newClient(ctx, options)
-	if err != nil {
-		return
-	}
-	defer cancel()
-	defer client.Close()
-	var (
-		mode        serviceapi.Mode
-		modeErr     error
-		apiStatus   serviceapi.Status
-		statusErr   error
-		waitGroup   sync.WaitGroup
-		started     serviceapi.StartedAt
-		identityErr error
-	)
-	confirmedIdentity := status.PID != nil && state.PID == int64(*status.PID) && state.CoreStartedAtMillis > 0 && state.ActiveBackend == "ebpf"
-	if confirmedIdentity {
-		waitGroup.Go(func() { started, identityErr = client.StartedAt(requestContext) })
-	}
-	waitGroup.Go(func() {
-		modeContext, modeCancel := context.WithTimeout(requestContext, 500*time.Millisecond)
-		defer modeCancel()
-		mode, modeErr = client.Mode(modeContext)
-	})
-	waitGroup.Go(func() {
-		apiStatus, statusErr = client.Status(requestContext)
-	})
-	waitGroup.Wait()
-	if confirmedIdentity && identityErr == nil && started.UnixMilli == state.CoreStartedAtMillis {
-		status.CoreStartedAtMillis = started.UnixMilli
-		backend := state.ActiveBackend
-		status.ActiveBackend = &backend
-	}
+	_ = withClient(ctx, options, func(requestContext context.Context, client *serviceapi.Client) error {
+		var (
+			mode        serviceapi.Mode
+			modeErr     error
+			apiStatus   serviceapi.Status
+			statusErr   error
+			waitGroup   sync.WaitGroup
+			started     serviceapi.StartedAt
+			identityErr error
+		)
+		confirmedIdentity := status.PID != nil && state.PID == int64(*status.PID) && state.CoreStartedAtMillis > 0 && state.ActiveBackend == "ebpf"
+		if confirmedIdentity {
+			waitGroup.Go(func() { started, identityErr = client.StartedAt(requestContext) })
+		}
+		waitGroup.Go(func() {
+			modeContext, modeCancel := context.WithTimeout(requestContext, 500*time.Millisecond)
+			defer modeCancel()
+			mode, modeErr = client.Mode(modeContext)
+		})
+		waitGroup.Go(func() {
+			apiStatus, statusErr = client.Status(requestContext)
+		})
+		waitGroup.Wait()
+		if confirmedIdentity && identityErr == nil && started.UnixMilli == state.CoreStartedAtMillis {
+			status.CoreStartedAtMillis = started.UnixMilli
+			backend := state.ActiveBackend
+			status.ActiveBackend = &backend
+		}
 
-	if modeErr == nil && mode.Current != "" {
-		status.OutboundMode = mode.Current
-	}
-	if statusErr != nil {
-		return
-	}
-	status.MemoryBytes = apiStatus.Memory
-	status.ConnectionsIn = apiStatus.ConnectionsIn
-	status.ConnectionsOut = apiStatus.ConnectionsOut
-	status.UploadTotal = apiStatus.UplinkTotal
-	status.DownloadTotal = apiStatus.DownlinkTotal
+		if modeErr == nil && mode.Current != "" {
+			status.OutboundMode = mode.Current
+		}
+		if statusErr != nil {
+			return nil
+		}
+		status.MemoryBytes = apiStatus.Memory
+		status.ConnectionsIn = apiStatus.ConnectionsIn
+		status.ConnectionsOut = apiStatus.ConnectionsOut
+		status.UploadTotal = apiStatus.UplinkTotal
+		status.DownloadTotal = apiStatus.DownlinkTotal
+		return nil
+	})
 }
 
 func readWorkerStatus(ctx context.Context, options Options) (worker.Status, error) {
