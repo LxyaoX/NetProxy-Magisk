@@ -1,6 +1,7 @@
 package paths
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 )
@@ -81,5 +82,26 @@ func TestLayoutIsolatesAllTransientState(t *testing.T) {
 	}
 	if layout.Root() != root || layout.ModuleConfig() != filepath.Join(root, "config", "module.json") {
 		t.Fatal("状态目录覆盖改变了模块持久路径")
+	}
+}
+
+func TestReadModuleVersion(t *testing.T) {
+	root := t.TempDir()
+	missing := filepath.Join(root, "missing.prop")
+	if version, code := ReadModuleVersion(missing); version != "unknown" || code != "unknown" {
+		t.Fatalf("missing prop = (%q, %q), want (unknown, unknown)", version, code)
+	}
+	prop := filepath.Join(root, "module.prop")
+	if err := os.WriteFile(prop, []byte("\ufeffversion= v8.6.0 \nversionCode= 2026 \n"), 0o600); err != nil {
+		t.Fatalf("write module.prop: %v", err)
+	}
+	if version, code := ReadModuleVersion(prop); version != "v8.6.0" || code != "2026" {
+		t.Fatalf("parsed prop = (%q, %q), want (v8.6.0, 2026)", version, code)
+	}
+	if err := os.WriteFile(prop, []byte("version=\nversionCode=   \n"), 0o600); err != nil {
+		t.Fatalf("write empty module.prop: %v", err)
+	}
+	if version, code := ReadModuleVersion(prop); version != "unknown" || code != "unknown" {
+		t.Fatalf("empty values = (%q, %q), want (unknown, unknown)", version, code)
 	}
 }

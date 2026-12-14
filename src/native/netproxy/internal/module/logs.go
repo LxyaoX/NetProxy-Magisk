@@ -261,22 +261,7 @@ func versionOrUnknown(value string) string {
 }
 
 func moduleVersionInfo(options Options) (string, string) {
-	content, err := os.ReadFile(paths.New(options.ModuleDir).ModuleProp())
-	if err != nil {
-		return "unknown", "unknown"
-	}
-	version := "unknown"
-	versionCode := "unknown"
-	for rawLine := range strings.SplitSeq(string(content), "\n") {
-		line := strings.TrimSpace(strings.TrimPrefix(rawLine, "\ufeff"))
-		if after, ok := strings.CutPrefix(line, "version="); ok {
-			version = versionOrUnknown(after)
-		}
-		if after, ok := strings.CutPrefix(line, "versionCode="); ok {
-			versionCode = versionOrUnknown(after)
-		}
-	}
-	return version, versionCode
+	return paths.ReadModuleVersion(paths.New(options.ModuleDir).ModuleProp())
 }
 
 func writeTarFile(writer *tar.Writer, name string, content []byte) error {
