@@ -50,6 +50,11 @@ func ProcessRunning(executable string) bool {
 	return FindProcess(executable, 0) > 0
 }
 
+// ProcessMatches 判断指定 PID 是否存活且对应目标可执行文件（不扫描 /proc）。
+func ProcessMatches(pid int, executable string) bool {
+	return pid > 0 && pid != os.Getpid() && executable != "" && ProcessAlive(pid) && processMatches(pid, executable)
+}
+
 // ProcessAlive 判断指定 PID 对应进程是否仍存活，过滤已退出但尚未回收的僵尸/死亡态。
 func ProcessAlive(pid int) bool {
 	if pid <= 0 {

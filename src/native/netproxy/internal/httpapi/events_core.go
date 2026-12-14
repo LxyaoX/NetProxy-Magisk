@@ -5,9 +5,6 @@ import (
 	"errors"
 	"io"
 	"os"
-	"path/filepath"
-	"strconv"
-	"strings"
 	"sync"
 	"time"
 	"uuid"
@@ -72,22 +69,10 @@ func (h *eventHub) readNative() (moduleapp.ServiceState, error) {
 
 // 仅验证记录中的 PID；不能让失败路径扫描 /proc 并误认另一实例。
 func eventProcessMatches(executable string, pid int64) bool {
-	if pid <= 0 || pid == int64(os.Getpid()) || int64(int(pid)) != pid || executable == "" {
+	if pid <= 0 || int64(int(pid)) != pid {
 		return false
 	}
-	if !service.ProcessAlive(int(pid)) {
-		return false
-	}
-	proc := filepath.Join("/proc", strconv.FormatInt(pid, 10))
-	target, err := os.Readlink(filepath.Join(proc, "exe"))
-	if err != nil {
-		content, err := os.ReadFile(filepath.Join(proc, "cmdline"))
-		if err != nil {
-			return false
-		}
-		target, _, _ = strings.Cut(string(content), "\x00")
-	}
-	return filepath.Clean(strings.TrimSuffix(target, " (deleted)")) == filepath.Clean(executable)
+	return service.ProcessMatches(int(pid), executable)
 }
 
 type coreFeed struct {
