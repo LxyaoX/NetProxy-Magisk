@@ -30,15 +30,6 @@ dependencyResolutionManagement {
 
 rootProject.name = "NetProxyManager"
 
-// 复合构建不会自动继承主项目的 Android SDK 路径，供内置 Scripta 复用同一份配置。
-val scriptaDirectory = file("third_party/scripta")
-file("local.properties").takeIf(File::isFile)?.copyTo(
-    target = scriptaDirectory.resolve("local.properties"),
-    overwrite = true,
-)
-
-includeBuild(scriptaDirectory)
-
 // Use the same pinned upstream source for local, CI and release Glass builds.
 val miuixRevision = "9620ddbad3d8d23e25eb3bfc314545ba7bad595e"
 val miuixOverride = providers.gradleProperty("netproxyMiuixSource").orNull
