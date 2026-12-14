@@ -40,40 +40,77 @@ func NodeImportContent(ctx context.Context, options Options, content []byte, all
 	})
 }
 
-func nodeAppend(ctx context.Context, options Options, groupID, action string, allowInsecure bool, appendNodes func(catalog.MutationOptions) (catalog.MutationResult, error)) (mutation catalog.MutationResult, err error) {
-	message := "节点添加"
-	if action == "import" {
-		message = "节点导入"
-	}
-	defer func() { logOperation(options, "node", "node."+action, message, mutation.Revision > 0, err) }()
+type nodeMutationRequest struct {
+	action        string
+	message       string
+	reference     string
+	groupID       string
+	ensureDefault bool
+	allowInsecure bool
+	groupType     string
+}
+
+func mutateNodeGroup(
+	ctx context.Context,
+	options Options,
+	req nodeMutationRequest,
+	mutate func(catalog.MutationOptions) (catalog.MutationResult, error),
+) (mutation catalog.MutationResult, err error) {
+	defer func() { logOperation(options, "node", "node."+req.action, req.message, mutation.Revision > 0, err) }()
 	options, release, err := lockCatalogChange(ctx, options)
 	if err != nil {
 		return catalog.MutationResult{}, err
 	}
 	defer release()
-	if err := ensureDefaultGroup(ctx, options); err != nil {
-		return catalog.MutationResult{}, err
+
+	groupID, tag := req.groupID, ""
+	if req.reference != "" {
+		groupID, tag, err = splitReference(req.reference)
+		if err != nil {
+			return catalog.MutationResult{}, err
+		}
 	}
-	if groupID == "" {
-		groupID = "default"
+	if req.ensureDefault {
+		if err := ensureDefaultGroup(ctx, options); err != nil {
+			return catalog.MutationResult{}, err
+		}
+		if groupID == "" {
+			groupID = "default"
+		}
 	}
 	groupID, err = catalog.ResolveGroup(ctx, options.CatalogRoot, groupID)
 	if err != nil {
 		return catalog.MutationResult{}, err
 	}
 	change := resourceChange{options: options, id: groupID}
-	result, err := appendNodes(catalog.MutationOptions{
+	result, err := mutate(catalog.MutationOptions{
 		GroupDir:      filepath.Join(options.CatalogRoot, groupID),
 		GroupID:       groupID,
-		Type:          "local",
-		AllowInsecure: allowInsecure,
+		Tag:           tag,
+		Type:          req.groupType,
+		AllowInsecure: req.allowInsecure,
 		Validate:      change.validate,
 	})
 	return change.finish(ctx, "node", result, err)
 }
 
+func nodeAppend(ctx context.Context, options Options, groupID, action string, allowInsecure bool, appendNodes func(catalog.MutationOptions) (catalog.MutationResult, error)) (catalog.MutationResult, error) {
+	message := "节点添加"
+	if action == "import" {
+		message = "节点导入"
+	}
+	return mutateNodeGroup(ctx, options, nodeMutationRequest{
+		action:        action,
+		message:       message,
+		groupID:       groupID,
+		ensureDefault: true,
+		allowInsecure: allowInsecure,
+		groupType:     "local",
+	}, appendNodes)
+}
+
 // NodeEdit 原子替换指定分组的节点。
-func NodeEdit(ctx context.Context, options Options, reference, input string, allowInsecure bool) (mutation catalog.MutationResult, err error) {
+func NodeEdit(ctx context.Context, options Options, reference, input string, allowInsecure bool) (catalog.MutationResult, error) {
 	return nodeEdit(ctx, options, reference, allowInsecure, func(mutationOptions catalog.MutationOptions) (catalog.MutationResult, error) {
 		mutationOptions.Input = input
 		return catalog.EditNode(ctx, mutationOptions)
@@ -87,45 +124,24 @@ func NodeEditContent(ctx context.Context, options Options, reference string, con
 	})
 }
 
-func nodeEdit(ctx context.Context, options Options, reference string, allowInsecure bool, editNode func(catalog.MutationOptions) (catalog.MutationResult, error)) (mutation catalog.MutationResult, err error) {
-	defer func() { logOperation(options, "node", "node.edit", "节点编辑", mutation.Revision > 0, err) }()
-	options, release, err := lockCatalogChange(ctx, options)
-	if err != nil {
-		return catalog.MutationResult{}, err
-	}
-	defer release()
-	groupID, tag, err := splitReference(reference)
-	if err != nil {
-		return catalog.MutationResult{}, err
-	}
-	groupID, err = catalog.ResolveGroup(ctx, options.CatalogRoot, groupID)
-	if err != nil {
-		return catalog.MutationResult{}, err
-	}
-	change := resourceChange{options: options, id: groupID}
-	result, err := editNode(catalog.MutationOptions{GroupDir: filepath.Join(options.CatalogRoot, groupID), GroupID: groupID, Tag: tag, AllowInsecure: allowInsecure, Validate: change.validate})
-	return change.finish(ctx, "node", result, err)
+func nodeEdit(ctx context.Context, options Options, reference string, allowInsecure bool, editNode func(catalog.MutationOptions) (catalog.MutationResult, error)) (catalog.MutationResult, error) {
+	return mutateNodeGroup(ctx, options, nodeMutationRequest{
+		action:        "edit",
+		message:       "节点编辑",
+		reference:     reference,
+		allowInsecure: allowInsecure,
+	}, editNode)
 }
 
 // NodeRemove 删除指定资源节点。
-func NodeRemove(ctx context.Context, options Options, reference string) (mutation catalog.MutationResult, err error) {
-	defer func() { logOperation(options, "node", "node.remove", "节点删除", mutation.Revision > 0, err) }()
-	options, release, err := lockCatalogChange(ctx, options)
-	if err != nil {
-		return catalog.MutationResult{}, err
-	}
-	defer release()
-	groupID, tag, err := splitReference(reference)
-	if err != nil {
-		return catalog.MutationResult{}, err
-	}
-	groupID, err = catalog.ResolveGroup(ctx, options.CatalogRoot, groupID)
-	if err != nil {
-		return catalog.MutationResult{}, err
-	}
-	change := resourceChange{options: options, id: groupID}
-	result, err := catalog.RemoveNode(ctx, catalog.MutationOptions{GroupDir: filepath.Join(options.CatalogRoot, groupID), GroupID: groupID, Tag: tag, Validate: change.validate})
-	return change.finish(ctx, "node", result, err)
+func NodeRemove(ctx context.Context, options Options, reference string) (catalog.MutationResult, error) {
+	return mutateNodeGroup(ctx, options, nodeMutationRequest{
+		action:    "remove",
+		message:   "节点删除",
+		reference: reference,
+	}, func(mutationOptions catalog.MutationOptions) (catalog.MutationResult, error) {
+		return catalog.RemoveNode(ctx, mutationOptions)
+	})
 }
 
 func ensureDefaultGroup(ctx context.Context, options Options) error {
