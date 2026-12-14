@@ -27,7 +27,10 @@ func TestTuneKernelNetworkAppliesCAKEBBRAndBuffers(t *testing.T) {
 	writeFakeSysctl(t, root, "net/core/wmem_max", "212992")
 	writeFakeSysctl(t, root, "net/core/rmem_default", "212992")
 	writeFakeSysctl(t, root, "net/core/wmem_default", "16777216") // 已高于目标值，不应被降级
+	writeFakeSysctl(t, root, "net/ipv4/tcp_rmem", "4096 131072 6291456")
+	writeFakeSysctl(t, root, "net/ipv4/tcp_wmem", "4096 16384 16777216") // 已高于目标值，不应被降级
 	writeFakeSysctl(t, root, "net/ipv4/tcp_mtu_probing", "0")
+	writeFakeSysctl(t, root, "net/ipv4/tcp_slow_start_after_idle", "1")
 
 	applied := tuneKernelNetwork(root)
 	want := []string{
@@ -36,13 +39,21 @@ func TestTuneKernelNetworkAppliesCAKEBBRAndBuffers(t *testing.T) {
 		"rmem_max=8388608",
 		"wmem_max=8388608",
 		"rmem_default=1048576",
+		"tcp_rmem_max=8388608",
 		"mtu_probing=1",
+		"slow_start_after_idle=0",
 	}
 	if !slices.Equal(applied, want) {
 		t.Fatalf("applied = %v, want %v", applied, want)
 	}
 	if got, _ := readSysctl(root, "net/core/wmem_default"); got != "16777216" {
 		t.Fatalf("wmem_default was unexpectedly lowered to %q", got)
+	}
+	if got, _ := readSysctl(root, "net/ipv4/tcp_rmem"); got != "4096 131072 8388608" {
+		t.Fatalf("tcp_rmem = %q, want %q", got, "4096 131072 8388608")
+	}
+	if got, _ := readSysctl(root, "net/ipv4/tcp_wmem"); got != "4096 16384 16777216" {
+		t.Fatalf("tcp_wmem was unexpectedly lowered to %q", got)
 	}
 
 	// 二次执行应为幂等空操作，不重复写入。
@@ -63,12 +74,20 @@ func TestTuneKernelNetworkPrefersBBR3AndPreservesCAKE(t *testing.T) {
 	}
 }
 
-func TestTuneKernelNetworkSkipsWhenUnavailable(t *testing.T) {
+func TestTuneKernelNetworkWithoutBBRDoesNotPreferFQOverFQCoDel(t *testing.T) {
+	// 无 BBR 时不应把 fq_codel 替换成缺少 AQM 的 fq。
+	if got := selectPreferredQdisc(t.TempDir(), preferredQdiscsWithoutBBR); got != "" {
+		t.Fatalf("missing default_qdisc should return empty, got %q", got)
+	}
+	if slices.Contains(preferredQdiscsWithoutBBR, "fq") {
+		t.Fatalf("preferredQdiscsWithoutBBR should not contain fq: %v", preferredQdiscsWithoutBBR)
+	}
 	root := t.TempDir()
 	writeFakeSysctl(t, root, "net/ipv4/tcp_available_congestion_control", "cubic reno")
 	writeFakeSysctl(t, root, "net/ipv4/tcp_congestion_control", "cubic")
+	writeFakeSysctl(t, root, "net/ipv4/tcp_rmem", "malformed value")
 
 	if applied := tuneKernelNetwork(root); len(applied) != 0 {
-		t.Fatalf("expected no changes when bbr unavailable, got %v", applied)
+		t.Fatalf("expected no changes when bbr unavailable and tcp_rmem malformed, got %v", applied)
 	}
 }
