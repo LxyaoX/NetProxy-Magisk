@@ -34,7 +34,7 @@
 
 ## 项目简介
 
-NetProxy 是面向已 Root Android 设备的系统级透明代理模块，支持 **Magisk、KernelSU 与 APatch**。使用 sing-box，通过 eBPF 接管流量。
+NetProxy 是面向已 Root Android 设备的系统级透明代理模块，支持 **KernelSU 与 APatch**。使用 sing-box，通过 eBPF 接管流量。
 
 日常操作可使用随模块提供的 Android 管理器，也可通过终端式模块 WebUI、CLI 或 sing-box Dashboard 管理。节点与订阅在服务停止时仍可浏览和编辑。
 
@@ -55,7 +55,7 @@ NetProxy 是面向已 Root Android 设备的系统级透明代理模块，支持
 
 ## 安装与开始使用
 
-运行环境为 `arm64-v8a` Android 设备与 Magisk、KernelSU 或 APatch，使用 Root 权限接管流量。
+运行环境为 `arm64-v8a` Android 设备与 KernelSU 或 APatch，使用 Root 权限接管流量。
 
 全新安装默认使用 eBPF 接管本机流量。设备能力要求与安装选项见[安装与升级](https://lxyaox.github.io/NetProxy-Magisk/guide/installation)。
 

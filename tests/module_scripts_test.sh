@@ -58,6 +58,8 @@ check_runtime_scripts() {
 #######################################
 check_mksh_compatible_helpers() {
   ! grep -q -- '-print0\|read -r -d' "$MODULE_DIR/customize.sh"
+  [ ! -e "$MODULE_DIR/META-INF" ]
+  ! grep -Fq '/data/adb/magisk' "$MODULE_DIR/customize.sh"
 }
 
 #######################################

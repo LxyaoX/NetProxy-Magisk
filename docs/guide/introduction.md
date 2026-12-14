@@ -9,7 +9,7 @@ NetProxy 是面向 Android Root 设备的 sing-box 透明代理模块。它提�
 ## 适用环境
 
 - `arm64-v8a` Android 设备；使用管理器需 Android 8.0（API 26）或更高版本
-- Magisk、KernelSU 或 APatch
+- KernelSU 或 APatch
 - 满足所选入站要求的内核与网络能力
 
 全新安装默认使用 eBPF 接管本机流量。eBPF 的要求因数据平面而异，可通过 [eBPF 能力探测](/config/ebpf#能力探测)检查。入站参数与配置方式见[入站配置](/config/inbound)。

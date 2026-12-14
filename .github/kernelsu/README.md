@@ -6,7 +6,7 @@ Android sing-box 透明代理模块，支持 eBPF 接管、节点与订阅、应
 
 ## 开始使用
 
-- 使用 Magisk、KernelSU 或 APatch，设备需要可用的 Root 权限。
+- 使用 KernelSU 或 APatch，设备需要可用的 Root 权限。
 - 安装模块后，在管理器中添加节点或订阅，再启动服务。
 - eBPF 的可用能力取决于设备内核及系统配置。
 

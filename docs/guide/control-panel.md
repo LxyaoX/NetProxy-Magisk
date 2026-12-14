@@ -10,7 +10,7 @@ Android 管理器自动取得可信连接资料，通过 HTTPS API 管理模块�
 
 ## 模块 WebUI
 
-从 KernelSU、Magisk 或 APatch 的模块详情页打开。当前 WebUI 是终端式界面：它提供命令补全、执行历史和易读结果渲染，所有操作仍统一调用 `netproxyctl`。
+从 KernelSU 或 APatch 的模块详情页打开。当前 WebUI 是终端式界面：它提供命令补全、执行历史和易读结果渲染，所有操作仍统一调用 `netproxyctl`。
 
 它适合无 Android 管理器的临时操作和排障，不维护另一份节点或订阅数据库。
 

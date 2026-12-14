@@ -34,7 +34,7 @@
 
 ## Overview
 
-NetProxy is a system-wide transparent proxy module for rooted Android devices, supporting **Magisk, KernelSU, and APatch**. It uses sing-box to intercept traffic through eBPF.
+NetProxy is a system-wide transparent proxy module for rooted Android devices, supporting **KernelSU and APatch**. It uses sing-box to intercept traffic through eBPF.
 
 Manage everyday tasks with the bundled Android Manager, terminal-style module WebUI, CLI, or sing-box Dashboard. Nodes and subscriptions remain available for browsing and editing when the service is stopped.
 
@@ -55,7 +55,7 @@ Manage everyday tasks with the bundled Android Manager, terminal-style module We
 
 ## Installation and Getting Started
 
-Requires an `arm64-v8a` Android device with Magisk, KernelSU, or APatch. Traffic interception uses root privileges.
+Requires an `arm64-v8a` Android device with KernelSU or APatch. Traffic interception uses root privileges.
 
 eBPF is used by default. See [Installation and Upgrades](https://lxyaox.github.io/NetProxy-Magisk/guide/installation) for device requirements and installation options.
 

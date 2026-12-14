@@ -118,14 +118,11 @@ func TestCompatibilityNormalization(t *testing.T) {
 	if rootFramework(func(path string) bool { return path == "/data/adb/apd" }) != "apatch" {
 		t.Fatal("APatch 未正确归类")
 	}
-	if rootFramework(func(path string) bool { return path == "/data/adb/magisk/busybox" }) != "magisk" {
-		t.Fatal("Magisk 未正确归类")
-	}
-	if rootFramework(func(path string) bool { return path == "/data/adb/ksud" || path == "/data/adb/magisk/busybox" }) != "multiple" {
+	if rootFramework(func(path string) bool { return path == "/data/adb/ksud" || path == "/data/adb/apd" }) != "multiple" {
 		t.Fatal("多框架特征未保守归类")
 	}
-	if rootFramework(func(path string) bool { return path == "/sbin/.magisk" }) != "unknown" {
-		t.Fatal("临时 Magisk 路径不应作为框架特征")
+	if rootFramework(func(path string) bool { return path == "/data/adb/magisk/busybox" || path == "/sbin/.magisk" }) != "unknown" {
+		t.Fatal("Magisk 路径不应再归类为受支持的 Root 框架")
 	}
 	if rootFramework(func(string) bool { return false }) != "unknown" {
 		t.Fatal("未知 Root 方案未正确归类")
@@ -445,7 +442,7 @@ func TestCanceledUploadDoesNotCacheCompatibility(t *testing.T) {
 	var inspected atomic.Int32
 	r.inspect = func(context.Context, compatibility) compatibility {
 		inspected.Add(1)
-		return compatibility{RootFramework: "magisk", AndroidAPI: "35", KernelSeries: "6.1", Manufacturer: "xiaomi"}
+		return compatibility{RootFramework: "kernelsu", AndroidAPI: "35", KernelSeries: "6.1", Manufacturer: "xiaomi"}
 	}
 	received := make(chan properties, 1)
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
@@ -472,7 +469,7 @@ func TestCanceledUploadDoesNotCacheCompatibility(t *testing.T) {
 		t.Fatalf("后续正常上传未采集兼容性摘要: %v", err)
 	}
 	properties := <-received
-	if properties.RootFramework != "magisk" || properties.AndroidAPI != "35" || properties.KernelSeries != "6.1" || properties.Manufacturer != "xiaomi" {
+	if properties.RootFramework != "kernelsu" || properties.AndroidAPI != "35" || properties.KernelSeries != "6.1" || properties.Manufacturer != "xiaomi" {
 		t.Fatalf("上传缺少兼容性摘要: %+v", properties)
 	}
 }

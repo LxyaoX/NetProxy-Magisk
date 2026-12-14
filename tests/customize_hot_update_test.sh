@@ -668,7 +668,7 @@ test_installer_entrypoints() (
   export SCRIPT
 
   run_foreground() {
-    TMPDIR="$WORKDIR" MODPATH="$STAGE" ZIPFILE=fixture \
+    KSU="${KSU:-true}" APATCH="${APATCH:-false}" TMPDIR="$WORKDIR" MODPATH="$STAGE" ZIPFILE=fixture \
       sh -c '
         ui_print() { printf "%s\n" "$*"; }
         grep_prop() { sed -n "s/^$1=//p" "$2"; }
@@ -688,11 +688,18 @@ test_installer_entrypoints() (
   export FIXTURE
   cp -a "$STAGE" "$FIXTURE"
   printf 'manager fixture\n' > "$FIXTURE/NetProxy.apk"
+
+  # 非 KernelSU/APatch 环境（如 Magisk 或 Recovery）必须拒绝安装且不修改目录。
+  if KSU=false APATCH=false MAGISK_VER_CODE=27000 run_foreground; then exit 1; fi
+  grep -Fq '不支持 Magisk 或 Recovery 环境' "$WORKDIR/install-output"
+  assert_value "$LIVE/module.prop" version=current
+
+  # APatch 环境允许正常安装。
   rm -rf "$LIVE" "$STAGE"
   mkdir -p "$STAGE"
   BOOTMODE=false
   export BOOTMODE
-  run_foreground
+  KSU=false APATCH=true run_foreground
   [ ! -e "$LIVE" ]
   [ ! -e "$STAGE/NetProxy.apk" ]
   grep -Fq '管理器安装成功' "$WORKDIR/install-output"

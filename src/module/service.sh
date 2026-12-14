@@ -1,7 +1,7 @@
 #!/system/bin/sh
 #######################################
 # 文件: service.sh
-# 功能: Magisk/KernelSU/APatch service 阶段启动桥接。
+# 功能: KernelSU/APatch service 阶段启动桥接。
 # 用法: 由模块框架无参数调用。
 # 依赖: su、netproxyctl
 #######################################

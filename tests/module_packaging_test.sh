@@ -87,6 +87,10 @@ assert_not_contains "$BUILD_ACTION" 'netproxy-native|cmd/netproxy-native'
   printf '%s\n' '模块目录仍包含已删除的 netproxy-native' >&2
   exit 1
 }
+[ ! -e "$ROOT/src/module/META-INF" ] || {
+  printf '%s\n' '模块目录不应包含已移除的 Magisk META-INF 安装入口' >&2
+  exit 1
+}
 find "$ROOT/src/module/webroot" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' |
   while IFS= read -r directory; do
     case "$directory" in

@@ -24,7 +24,7 @@
 
 - Android 8.0（API 26）或更高版本
 - `arm64-v8a` 设备
-- Magisk、KernelSU 或 APatch Root 环境
+- KernelSU 或 APatch Root 环境
 - 已安装兼容版本的 NetProxy 模块
 
 管理器不包含代理核心，不能脱离 NetProxy 模块单独工作。

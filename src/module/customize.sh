@@ -250,7 +250,7 @@ decompress_xz() {
   elif command -v busybox >/dev/null 2>&1 && busybox xz --help >/dev/null 2>&1; then
     busybox xz -dc "$src" > "$dst" && return 0
   else
-    for bb in /data/adb/magisk/busybox /data/adb/ksu/bin/busybox /data/adb/ap/bin/busybox; do
+    for bb in /data/adb/ksu/bin/busybox /data/adb/ap/bin/busybox; do
       if [ -x "$bb" ] && "$bb" xz --help >/dev/null 2>&1; then
         "$bb" xz -dc "$src" > "$dst" && return 0
       fi
@@ -658,11 +658,16 @@ if [ "$BACKGROUND" = true ]; then
   exit 0
 fi
 
+if [ "${KSU:-false}" != true ] && [ "${APATCH:-false}" != true ]; then
+  print_error "不支持 Magisk 或 Recovery 环境，请使用 KernelSU 或 APatch 安装"
+  exit 1
+fi
+
 INSTALL_TMP="$(mktemp -d "${TMPDIR:-/dev/tmp}/netproxy-install.XXXXXX")" || exit 1
 trap finish_install EXIT
 trap 'exit 1' HUP INT TERM
 
-# Recovery 可以直接写入空的最终目录；升级仍必须使用独立暂存目录。
+# 仅允许在 KernelSU/APatch 暂存目录中准备模块，禁止覆盖运行中目录。
 [ -d "$MODPATH" ] || exit 1
 if [ "$(cd "$MODPATH" && pwd -P)" = "$LIVE_DIR" ]; then
   [ "${BOOTMODE:-false}" != true ] && ! has_existing_user_data || exit 1
@@ -674,7 +679,7 @@ ui_print "  版本: $(grep_prop version "$INSTALL_TMP/module.prop")"
 choose_install_mode || exit 1
 print_title "准备安装"
 print_step "解压与校验安装包..."
-unzip -o "$ZIPFILE" -x 'META-INF/*' -d "$MODPATH" >/dev/null 2>&1 \
+unzip -o "$ZIPFILE" -d "$MODPATH" >/dev/null 2>&1 \
   && unpack_compressed_binaries \
   && [ -s "$MODPATH/NetProxy.apk" ] && validate_stage && set_permissions \
   || { print_error "安装包或权限检查失败"; exit 1; }

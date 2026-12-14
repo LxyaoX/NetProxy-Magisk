@@ -41,7 +41,6 @@ body:
       label: Root 框架
       options:
         - KernelSU
-        - Magisk
         - APatch
         - 其他
     validations:

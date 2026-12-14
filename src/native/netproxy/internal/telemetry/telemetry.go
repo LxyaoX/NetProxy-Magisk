@@ -197,7 +197,6 @@ func rootFramework(exists func(string) bool) string {
 	for _, candidate := range []struct{ name, path string }{
 		{"kernelsu", "/data/adb/ksud"},
 		{"apatch", "/data/adb/apd"},
-		{"magisk", "/data/adb/magisk/busybox"},
 	} {
 		if !exists(candidate.path) {
 			continue
