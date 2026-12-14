@@ -3,6 +3,7 @@ package com.fanjv.netproxy.feature.kernel.editor
 import android.content.res.AssetManager
 import androidx.annotation.StringRes
 import com.fanjv.netproxy.R
+import com.fanjv.netproxy.feature.kernel.presentation.isInboundDocumentId
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonArray
