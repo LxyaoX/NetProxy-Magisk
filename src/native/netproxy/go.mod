@@ -9,7 +9,7 @@ require (
 	github.com/sagernet/bbolt v0.0.0-20261124060517-2ab7bd6d2bff
 	github.com/sagernet/netlink v0.0.0-20261125120807-b006b90aa077
 	github.com/sagernet/sing v0.9.7-0.20261206004715-de294b3b5cc2
-	github.com/sagernet/sing-box v1.15.0-alpha.18-reF1nd
+	github.com/sagernet/sing-box v1.15.0-beta.1-reF1nd
 	golang.org/x/sys v0.51.0
 	google.golang.org/protobuf v1.36.12
 	gopkg.in/yaml.v3 v3.0.1
@@ -17,7 +17,7 @@ require (
 
 replace (
 	// sing-box 1.15.0-alpha.17 的 go.mod 指向 sing-quic 的 2c66a5f5ee95，该提交只存在于 reF1nd 的 fork，直接按原版本替换。
-	github.com/sagernet/sing-box => github.com/reF1nd/sing-box v1.15.0-alpha.18-reF1nd
+	github.com/sagernet/sing-box => github.com/reF1nd/sing-box v1.15.0-beta.1-reF1nd
 	github.com/sagernet/sing-quic => github.com/reF1nd/sing-quic v0.7.2-0.20261207120018-a512d1004402
 )
 

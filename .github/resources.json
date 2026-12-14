@@ -41,8 +41,8 @@
       "ref": "sing",
       "sourcePath": "geo/geosite/category-ai-!cn.srs",
       "metadataPath": "geo/geosite/category-ai-!cn.json",
-      "currentCommit": "c23902cd520da6af2ae0a4edb8e9ae19e1058a21",
-      "currentSha256": "badb3957c79d4d635ed25c9a6a4ac5d566bb1ac5a4896a2ab40fc502d618c3da"
+      "currentCommit": "da68e20e112f8bc93760e2da4b9bb4021d347088",
+      "currentSha256": "6f91b71e7ceb8dbf769be0fef10347973c4818a12b569d015ca6d8e7105cba57"
     },
     {
       "name": "geosite/google",
@@ -52,8 +52,8 @@
       "ref": "sing",
       "sourcePath": "geo/geosite/google.srs",
       "metadataPath": "geo/geosite/google.json",
-      "currentCommit": "2f927fd185c9ab3791a0a918814dc44f8f6cba3e",
-      "currentSha256": "ab93f066570c04d23b1449d08e7f9260d02e61fb746c2e842093402746d80351"
+      "currentCommit": "da68e20e112f8bc93760e2da4b9bb4021d347088",
+      "currentSha256": "9ebc38ea06d7ec22b83ce3f84e0c270cfbafd83803e8d01a819a43bcde4642ed"
     },
     {
       "name": "geosite/geolocation-!cn",
@@ -63,8 +63,8 @@
       "ref": "sing",
       "sourcePath": "geo/geosite/geolocation-!cn.srs",
       "metadataPath": "geo/geosite/geolocation-!cn.json",
-      "currentCommit": "c23902cd520da6af2ae0a4edb8e9ae19e1058a21",
-      "currentSha256": "911ee59eb23d570467061ae9138b38fccdc79e21d4bc4a6b60d4e341bdbba365"
+      "currentCommit": "da68e20e112f8bc93760e2da4b9bb4021d347088",
+      "currentSha256": "a84643393ca3f5fe22e79a4cac58d5277282f48fc15a44b2531ec04633fbf8f2"
     },
     {
       "name": "geosite/cn",
@@ -85,8 +85,8 @@
       "ref": "sing",
       "sourcePath": "geo/geoip/cn.srs",
       "metadataPath": "geo/geoip/cn.json",
-      "currentCommit": "c23902cd520da6af2ae0a4edb8e9ae19e1058a21",
-      "currentSha256": "0b86ac30b8d9aa625665317b6e04b3e634f0cd00a90c9ce2faa07d06877ec580"
+      "currentCommit": "da68e20e112f8bc93760e2da4b9bb4021d347088",
+      "currentSha256": "bc87477b2bff54b601ece2689569d266bdcec15e27794169c3d758343784565b"
     },
     {
       "name": "geoip/telegram",
@@ -170,7 +170,7 @@
     "path": "src/module/bin/sing-box",
     "repo": "reF1nd/sing-box",
     "tagPattern": "^v[0-9].*-reF1nd$",
-    "currentVersion": "v1.15.0-alpha.18-reF1nd",
+    "currentVersion": "v1.15.0-beta.1-reF1nd",
     "buildTags": [
       "with_quic",
       "with_utls",
@@ -186,8 +186,8 @@
       "path": "src/module/webroot/sing-box-dashboard",
       "repo": "SagerNet/sing-box-dashboard",
       "ref": "gh-pages",
-      "currentCommit": "d77c2f016a7681aa1704e9f83c69139edb230c97",
-      "currentSourceCommit": "3e4bf08e5bf5b9417cf9c36e5a2d5abcb21bdd34"
+      "currentCommit": "bec64e5eed3044d9e651babe8314c72b160f73b9",
+      "currentSourceCommit": "3a163ae240bc106fb0bb2c8892dc018cf83b6d09"
     }
   ]
 }
