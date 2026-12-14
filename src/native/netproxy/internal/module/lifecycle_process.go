@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/Fanju6/NetProxy-Magisk/src/native/netproxy/internal/logfile"
@@ -50,6 +51,9 @@ func startPreparedService(ctx context.Context, options Options, prepared Prepare
 		}
 	}()
 	ensureServiceNofileLimit()
+	if applied := ensureKernelNetworkTuning(); len(applied) > 0 {
+		logService(options, "INFO", "service.net_tune", "applied", "内核网络调优已应用: %s", strings.Join(applied, ", "))
+	}
 	if err := command.Start(); err != nil {
 		_ = logFile.Close()
 		return failServiceStart(options, 0, 0, "service.launch_failed", "sing-box 进程启动失败", err)
