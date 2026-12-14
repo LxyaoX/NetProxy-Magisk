@@ -160,6 +160,46 @@ func TestResourcesSubscriptionAddAndUpdatesPreserveDomainResult(t *testing.T) {
 	}
 }
 
+func TestSubscriptionBatchReportsPartialAndIdleCancel(t *testing.T) {
+	s := resourceFixture(t)
+	source := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/bad" {
+			w.WriteHeader(503)
+			return
+		}
+		_, _ = w.Write([]byte("socks://127.0.0.1:1084#synthetic\n"))
+	}))
+	defer source.Close()
+	for _, id := range []string{"good", "bad"} {
+		if err := catalog.InitializeGroup(t.Context(), catalog.GroupOptions{Root: s.options.CatalogRoot, GroupID: id, Name: id, Type: "subscription", URL: source.URL + "/" + id, Timeout: 3, UpdateViaProxy: "never"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var cancelled struct {
+		Requested *bool `json:"requested"`
+	}
+	resourceAssertSuccess(t, s, "POST", "/api/v1/subscriptions/good/cancel", "", "subscription.cancelled", &cancelled)
+	if cancelled.Requested == nil || *cancelled.Requested {
+		t.Error("空闲时不应发出取消请求")
+	}
+	w, result := resourceRequest(t, s, "POST", "/api/v1/subscriptions/update-all", "")
+	var batch struct {
+		Updated   []string `json:"updated"`
+		Failed    []string `json:"failed"`
+		Persisted *bool    `json:"persisted"`
+		Stage     string   `json:"stage"`
+		Status    int      `json:"status_code"`
+	}
+	if w.Code < 400 || result.Code != "subscription.convert_failed" || json.Unmarshal(result.Data, &batch) != nil ||
+		!slices.Equal(batch.Updated, []string{"good"}) || !slices.Equal(batch.Failed, []string{"bad"}) || batch.Persisted != nil || batch.Stage != "download" || batch.Status != 503 {
+		t.Fatalf("批量结果错误: %s", result.Data)
+	}
+	summary, err := catalog.ReadGroupSummary(t.Context(), s.options.CatalogRoot, "good", s.options.ProgressDir)
+	if err != nil || summary.NodeCount != 1 {
+		t.Fatalf("成功项未提交: %v", err)
+	}
+}
+
 func TestResourcesSubscriptionFailedDownloadReportsPersistedSettings(t *testing.T) {
 	server := resourceFixture(t)
 	source := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

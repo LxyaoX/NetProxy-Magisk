@@ -110,7 +110,7 @@ func Prepare(ctx context.Context, options Options) (PrepareResult, error) {
 	if err := validateManagedConfig(options, config); err != nil {
 		return PrepareResult{}, err
 	}
-	runtime, err := catalog.BuildRuntime(ctx, options.CatalogRoot)
+	runtime, err := catalog.BuildRuntimeChecked(ctx, options.CatalogRoot, nil)
 	if err != nil {
 		return PrepareResult{}, err
 	}
@@ -374,6 +374,10 @@ func lockCatalogChange(ctx context.Context, options Options) (Options, func(), e
 	if err := options.validate(); err != nil {
 		return options, nil, err
 	}
+	return lockManagedConfig(ctx, options)
+}
+
+func lockManagedConfig(ctx context.Context, options Options) (Options, func(), error) {
 	lock, err := waitLifecycleLock(ctx, options.StateFile)
 	if err != nil {
 		return options, nil, err
@@ -533,7 +537,7 @@ func UpdateSubscription(ctx context.Context, options Options, query string) (res
 			message = fmt.Sprintf("订阅更新：已保存 %d 个节点", result.NodeCount)
 		}
 		if err == nil && result.RuntimeSynced {
-			message += "，已应用到内核"
+			message += "，已核对内核成员"
 		} else if err == nil && !result.NotModified && result.RuntimeSyncState == subscription.RuntimeSyncNotRunning {
 			message += "，服务未运行"
 		}
@@ -582,19 +586,8 @@ func EditSubscription(ctx context.Context, options Options, query string, edit s
 	workerOpts.FallbackDirect = edit.FallbackDirect
 	workerOpts.PersistedBeforeUpdate = true
 	updated, err := worker.UpdateGroup(ctx, workerOpts, groupID, edit.Now, nil)
-	if err != nil {
-		// 编辑设置已经在调用 Worker 前提交；更新失败只保留旧 Provider，不能把设置伪装成未保存。
-		if updated.Persisted {
-			edited.NodeCount = updated.NodeCount
-			if updated.Revision != 0 {
-				edited.Revision = updated.Revision
-			}
-			edited.StructureChanged = updated.StructureChanged
-			edited.NotModified = updated.NotModified
-			edited.RuntimeSynced = updated.RuntimeSynced
-			edited.RuntimeSyncState = updated.RuntimeSyncState
-			edited.RuntimeSyncPending = updated.RuntimeSyncPending
-		}
+	// 更新失败不撤销已保存的订阅设置，未提交候选时沿用旧节点信息。
+	if err != nil && !updated.Persisted {
 		edited.Persisted = true
 		return edited, err
 	}
@@ -682,8 +675,12 @@ func UpdateAllSubscriptions(ctx context.Context, options Options) (result worker
 	}
 	summary := worker.Summary{Updated: []string{}, Failed: []string{}}
 	var firstUpdateErr error
+	persistedFailed := []string{}
 	for _, id := range ids {
-		if _, updateErr := worker.UpdateGroup(ctx, workerOptions(options), id, time.Now(), nil); updateErr != nil {
+		if item, updateErr := worker.UpdateGroup(ctx, workerOptions(options), id, time.Now(), nil); updateErr != nil {
+			if item.Persisted {
+				persistedFailed = append(persistedFailed, id)
+			}
 			summary.Failed = append(summary.Failed, id)
 			if firstUpdateErr == nil {
 				firstUpdateErr = updateErr
@@ -692,7 +689,25 @@ func UpdateAllSubscriptions(ctx context.Context, options Options) (result worker
 			summary.Updated = append(summary.Updated, id)
 		}
 	}
-	return summary, firstUpdateErr
+	if firstUpdateErr == nil {
+		return summary, nil
+	}
+	data := map[string]any{"updated": summary.Updated, "failed": summary.Failed, "persisted_failed": persistedFailed}
+	code, reason := "subscription.update_failed", "订阅更新失败"
+	if problem, ok := errors.AsType[*subscription.Error](firstUpdateErr); ok {
+		code, reason = problem.Code, problem.Message
+		if details, ok := problem.Data.(map[string]any); ok {
+			for _, key := range []string{"stage", "status_code"} {
+				if v, ok := details[key]; ok {
+					data[key] = v
+				}
+			}
+		}
+	}
+	if len(summary.Updated) == 0 && len(persistedFailed) == 0 {
+		data["persisted"] = false
+	}
+	return summary, &subscription.Error{Code: code, Message: fmt.Sprintf("订阅更新：成功 %d 个，失败 %d 个；%s", len(summary.Updated), len(summary.Failed), reason), Data: data}
 }
 
 func workerOptions(options Options) worker.Options {

@@ -169,9 +169,6 @@ func (c *cli) subscription(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
-		if len(summary.Failed) > 0 {
-			return &resultError{Code: "subscription.update_partial_failed", Message: "部分订阅更新失败", Data: summary}
-		}
 		writeJSON(os.Stdout, result{Schema: 1, OK: true, Code: "subscription.updated_all", Message: "全部订阅更新完成", Data: summary})
 		return nil
 	}
@@ -199,10 +196,11 @@ func (c *cli) subscription(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
-		if _, err := subscription.RequestCancel(options.CatalogRoot, id, options.ProgressDir); err != nil {
+		requested, err := subscription.RequestCancel(options.CatalogRoot, id, options.ProgressDir)
+		if err != nil {
 			return err
 		}
-		writeJSON(os.Stdout, result{Schema: 1, OK: true, Code: "subscription.cancelled", Message: "已请求取消订阅更新", Data: map[string]string{"id": id}})
+		writeJSON(os.Stdout, result{Schema: 1, OK: true, Code: "subscription.cancelled", Message: subscription.CancelMessage(requested), Data: map[string]any{"id": id, "requested": requested}})
 		return nil
 	}
 	if action == "show" || action == "history" {

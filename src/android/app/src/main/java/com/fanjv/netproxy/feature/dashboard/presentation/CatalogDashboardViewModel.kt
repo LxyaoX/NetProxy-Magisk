@@ -17,6 +17,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -24,8 +26,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
-import java.net.NetworkInterface
 
 internal data class CatalogDashboardUiState(
     val connection: ModuleAvailability? = null,
@@ -70,6 +70,7 @@ internal class CatalogDashboardViewModel(
     private val repository: ServiceRepository,
     totalMemoryBytes: Long,
     scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    private val localAddresses: Flow<String> = emptyFlow(),
 ) : ViewModel(scope) {
     private val _state = MutableStateFlow(CatalogDashboardUiState())
     val state: StateFlow<CatalogDashboardUiState> = _state.asStateFlow()
@@ -80,8 +81,6 @@ internal class CatalogDashboardViewModel(
     private val controlMutex = Mutex()
     private val snapshotReducer = DashboardSnapshotReducer(totalMemoryBytes)
     private val trafficReducer = TrafficTimelineReducer()
-    private var cachedLocalAddress: String = "--"
-    private var localAddressCheckedAt: Long = 0L
 
     fun setAvailability(availability: ModuleAvailability?) {
         val previous = _state.value
@@ -156,6 +155,9 @@ internal class CatalogDashboardViewModel(
     private fun startEvents() {
         if (eventsJob?.isActive == true) return
         eventsJob = viewModelScope.launch {
+            launch {
+                localAddresses.collect { address -> _state.update { it.copy(internalIp = address) } }
+            }
             repository.observe().collect { result ->
                 if (_state.value.operation.isEmpty()) {
                     val revision = ++stateRevision
@@ -179,16 +181,6 @@ internal class CatalogDashboardViewModel(
 
     private suspend fun readSnapshot(requestRevision: Long, event: ServiceStatusSnapshot? = null) {
         runCatching { event ?: repository.status() }.onSuccess { service ->
-            val nowMillis = System.currentTimeMillis()
-            // 实时流量帧每秒到达一次；本机 IP 仅在显式刷新或超过 TTL 时重新遍历网卡。
-            val localAddress = if (event == null || localAddressCheckedAt == 0L || nowMillis - localAddressCheckedAt >= LOCAL_ADDRESS_TTL_MILLIS) {
-                withContext(Dispatchers.IO) { localAddress() }.also {
-                    cachedLocalAddress = it
-                    localAddressCheckedAt = nowMillis
-                }
-            } else {
-                cachedLocalAddress
-            }
             currentCoroutineContext().ensureActive()
             if (!shouldApplyDashboardSnapshot(
                     requestRevision = requestRevision,
@@ -196,6 +188,7 @@ internal class CatalogDashboardViewModel(
                     operation = _state.value.operation
                 )
             ) return@onSuccess
+            val nowMillis = System.currentTimeMillis()
             val timeline = if (service.state == "ready") {
                 trafficReducer.reduce(service, nowMillis)
             } else {
@@ -207,7 +200,6 @@ internal class CatalogDashboardViewModel(
                     current = current,
                     service = service,
                     nowMillis = nowMillis,
-                    localAddress = localAddress
                 ).copy(
                     downloadBytesPerSecond = timeline.downloadBytesPerSecond,
                     uploadBytesPerSecond = timeline.uploadBytesPerSecond,
@@ -275,22 +267,6 @@ internal class CatalogDashboardViewModel(
         }
     }
 
-    private fun localAddress(): String = runCatching {
-        val interfaces = NetworkInterface.getNetworkInterfaces() ?: return@runCatching "--"
-        while (interfaces.hasMoreElements()) {
-            val network = interfaces.nextElement()
-            if (!network.isUp || network.isLoopback) continue
-            val addresses = network.inetAddresses
-            while (addresses.hasMoreElements()) {
-                val address = addresses.nextElement()
-                val host = address.hostAddress
-                if (!address.isLoopbackAddress && host != null && !host.contains(':')) {
-                    return@runCatching host
-                }
-            }
-        }
-        "--"
-    }.getOrDefault("--")
 
     private companion object {
         const val LOCAL_ADDRESS_TTL_MILLIS = 10_000L

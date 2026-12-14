@@ -18,6 +18,7 @@ type PolicySnapshot struct {
 	Live                bool               `json:"live"`
 	CoreStartedAtMillis int64              `json:"core_started_at_millis"`
 	ConfigRevision      string             `json:"config_revision,omitzero"`
+	CanSelectOffline    bool               `json:"can_select_offline,omitzero"`
 }
 
 type PolicyTarget struct {
@@ -32,9 +33,15 @@ func ReadPolicyGroups(ctx context.Context, options Options) (PolicySnapshot, err
 		return PolicySnapshot{}, err
 	}
 	if state.State != "ready" {
-		return ReadConfiguredPolicyGroups(ctx, options)
+		snapshot, err := ReadConfiguredPolicyGroups(ctx, options)
+		snapshot.CanSelectOffline = err == nil && state.CanSelectOffline(options.SingBoxPath)
+		return snapshot, err
 	}
 	return withPolicyCore(ctx, options, state, readLivePolicy)
+}
+
+func (state RecordedState) CanSelectOffline(executable string) bool {
+	return (state.State == "stopped" || state.State == "failed") && !ProcessRunning(executable)
 }
 
 // ReadConfiguredPolicyGroups reads persisted definitions. Configured members are definitions, never cached runtime selections.

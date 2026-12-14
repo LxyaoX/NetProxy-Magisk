@@ -375,7 +375,7 @@ rollback_snapshot() {
 }
 
 #######################################
-# 参数: 无。
+# 参数: 可选 verify 表示热切换前校验最后一次复制的候选。
 # 返回: 0=成功，1=复制或恢复失败；调用方必须持有数据锁。
 #######################################
 copy_user_data_locked() {
@@ -421,6 +421,11 @@ copy_user_data_locked() {
       fi
       mv "$snapshot/current/$entry" "$MODPATH/$entry" || { failed=true; break; }
     done
+  fi
+  if [ "$failed" = false ] && [ "${1:-}" = verify ]; then
+    # 此时仍持有 live 的生命周期锁，暂存配置和校验状态必须使用独立的锁。
+    NETPROXY_MODULE_DIR="$MODPATH" NETPROXY_DEV_ROOT="$snapshot/check" \
+      "$MODPATH/bin/netproxyctl" config check >/dev/null 2>&1 || failed=true
   fi
   if [ "$failed" = true ]; then
     rollback_snapshot "$snapshot" || return 1
@@ -543,7 +548,7 @@ commit_hot_update() {
   # 后台切换前保留暂存目录的完备配置，防止重拷 LIVE_DIR 时把空配置写回。
   template_tmp="$(mktemp -d "$(dirname "$LIVE_DIR")/.netproxy.template.XXXXXX")" || return 1
   if ! (INSTALL_TMP="$template_tmp" backup_package_configs) \
-    || ! copy_user_data_locked \
+    || ! copy_user_data_locked verify \
     || ! (INSTALL_TMP="$template_tmp" LOG_DIR="$MODPATH/logs" repair_empty_config) \
     || ! NETPROXY_MODULE_DIR="$MODPATH" "$MODPATH/bin/netproxyctl" api init >/dev/null 2>&1 \
     || ! set_permissions; then
